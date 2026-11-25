@@ -2994,16 +2994,235 @@ else:
             else:
                 rotulo_rx = "Unidade"
 
+            @st.dialog(f"🔎 Detalhamento Dinâmico da {rotulo_rx}", width="large")
+            def abrir_visao_dinamica_rx(df_base_dlg, nome_base_dlg, mes_sel_dlg, mes_num_dlg, ano_dlg, rotulo_dlg):
+                st.markdown(
+                    f'<div style="color:#1A237E;font-size:17px;font-weight:800;margin-bottom:2px;">📍 {html.escape(str(nome_base_dlg))}</div>'
+                    f'<div style="color:#607D8B;font-size:12.5px;font-weight:600;margin-bottom:12px;">'
+                    f'{html.escape(str(rotulo_dlg))} · Manutenção por placa e combustível da base'
+                    f'</div>',
+                    unsafe_allow_html=True
+                )
+
+                meses_disp_df = (
+                    df_base_dlg[df_base_dlg["Mes_Num"] <= mes_num_dlg][["Mes_Num", "Mes_Nome"]]
+                    .dropna()
+                    .drop_duplicates()
+                    .sort_values("Mes_Num")
+                )
+                lista_meses_dlg = meses_disp_df["Mes_Nome"].tolist()
+                opcoes_periodo = [
+                    f"Mês selecionado ({mes_sel_dlg})",
+                    f"Acumulado até {mes_sel_dlg}"
+                ] + [f"Mês: {m}" for m in lista_meses_dlg if m != mes_sel_dlg]
+
+                f_col1, f_col2, f_col3 = st.columns([1.4, 1.1, 1.0], gap="small")
+                with f_col1:
+                    periodo_sel = st.selectbox("📅 Período:", opcoes_periodo, key="dlg_rx_periodo")
+                with f_col2:
+                    busca_placa = st.text_input("🚘 Filtrar placa:", placeholder="Ex: ABC1D23", key="dlg_rx_busca")
+                with f_col3:
+                    st.markdown('<div style="height:26px;"></div>', unsafe_allow_html=True)
+                    ocultar_zeradas = st.checkbox("Só placas com gasto", value=False, key="dlg_rx_zeros")
+
+                if periodo_sel.startswith("Acumulado"):
+                    df_periodo = df_base_dlg[df_base_dlg["Mes_Num"] <= mes_num_dlg].copy()
+                    subtitulo_periodo = f"Acumulado de {ano_dlg} até {mes_sel_dlg}"
+                elif periodo_sel.startswith("Mês selecionado"):
+                    df_periodo = df_base_dlg[df_base_dlg["Mes_Nome"] == mes_sel_dlg].copy()
+                    subtitulo_periodo = f"Competência: {mes_sel_dlg}/{ano_dlg}"
+                else:
+                    mes_especifico = periodo_sel.replace("Mês: ", "", 1)
+                    df_periodo = df_base_dlg[df_base_dlg["Mes_Nome"] == mes_especifico].copy()
+                    subtitulo_periodo = f"Competência: {mes_especifico}/{ano_dlg}"
+
+                total_manut_dlg = float(df_periodo["Custo de manutenção"].sum())
+                total_comb_dlg = float(df_periodo["Custo Combustível"].sum())
+                total_geral_dlg = total_manut_dlg + total_comb_dlg
+
+                mask_comb_dlg = df_periodo["Placa"].astype(str).str.upper().str.contains("COMBUST", na=False)
+                mask_fisica_dlg = df_periodo["Placa"].astype(str).str.fullmatch(r"[A-Z0-9]{7}", case=False, na=False)
+
+                df_manut_placas = df_periodo[
+                    mask_fisica_dlg | ((~mask_comb_dlg) & (df_periodo["Custo de manutenção"] > 0))
+                ].copy()
+
+                if not df_manut_placas.empty:
+                    df_placas_agg = (
+                        df_manut_placas.groupby("Placa", as_index=False)
+                        .agg({
+                            "Quilometragem": "sum",
+                            "Custo de manutenção": "sum"
+                        })
+                        .sort_values(["Custo de manutenção", "Quilometragem"], ascending=[False, False])
+                    )
+                else:
+                    df_placas_agg = pd.DataFrame(columns=["Placa", "Quilometragem", "Custo de manutenção"])
+
+                qtd_placas_total = len(df_placas_agg)
+                qtd_placas_gasto = int((df_placas_agg["Custo de manutenção"] > 0).sum()) if not df_placas_agg.empty else 0
+
+                # Cards resumo da janela dinâmica
+                cards_dlg_html = (
+                    '<style>'
+                    '.dlg-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 14px 0;}'
+                    '.dlg-kpi-card{background:#F8FAFC;border:1px solid #DCE4EC;border-top:3px solid #1A237E;border-radius:10px;padding:10px 12px;}'
+                    '.dlg-kpi-card.manut{border-top-color:#F57C00;}'
+                    '.dlg-kpi-card.comb{border-top-color:#0288D1;}'
+                    '.dlg-kpi-lbl{color:#60758A;font-size:11.5px;font-weight:800;text-transform:uppercase;}'
+                    '.dlg-kpi-val{color:#14206F;font-size:18px;font-weight:850;margin-top:4px;white-space:nowrap;}'
+                    '.dlg-kpi-sub{color:#607D8B;font-size:11px;font-weight:600;margin-top:2px;}'
+                    '@media(max-width:750px){.dlg-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}'
+                    '</style>'
+                    '<div class="dlg-kpi-grid">'
+                    f'<div class="dlg-kpi-card manut"><div class="dlg-kpi-lbl">🔧 Manutenção</div><div class="dlg-kpi-val">{fmt_br(total_manut_dlg, True)}</div><div class="dlg-kpi-sub">{html.escape(subtitulo_periodo)}</div></div>'
+                    f'<div class="dlg-kpi-card comb"><div class="dlg-kpi-lbl">⛽ Combustível</div><div class="dlg-kpi-val">{fmt_br(total_comb_dlg, True)}</div><div class="dlg-kpi-sub">{html.escape(subtitulo_periodo)}</div></div>'
+                    f'<div class="dlg-kpi-card"><div class="dlg-kpi-lbl">💰 Total da Base</div><div class="dlg-kpi-val">{fmt_br(total_geral_dlg, True)}</div><div class="dlg-kpi-sub">Manutenção + Combustível</div></div>'
+                    f'<div class="dlg-kpi-card"><div class="dlg-kpi-lbl">🚙 Placas Atendidas</div><div class="dlg-kpi-val">{qtd_placas_gasto} de {qtd_placas_total}</div><div class="dlg-kpi-sub">Com manutenção no período</div></div>'
+                    '</div>'
+                )
+                st.markdown(cards_dlg_html, unsafe_allow_html=True)
+
+                # --- TABELA 1: MANUTENÇÃO POR PLACA ---
+                st.markdown('<div style="color:#1A237E;font-size:15px;font-weight:800;margin:6px 0 6px 0;">🔧 Manutenção por Placa</div>', unsafe_allow_html=True)
+                df_placas_view = df_placas_agg.copy()
+                if busca_placa.strip():
+                    termo = busca_placa.strip().upper()
+                    df_placas_view = df_placas_view[df_placas_view["Placa"].astype(str).str.upper().str.contains(termo, na=False)]
+                if ocultar_zeradas:
+                    df_placas_view = df_placas_view[df_placas_view["Custo de manutenção"] > 0]
+
+                if not df_placas_view.empty:
+                    linhas_dlg_placas = []
+                    for _, r in df_placas_view.iterrows():
+                        perc_p = (r["Custo de manutenção"] / total_manut_dlg * 100) if total_manut_dlg > 0 else 0.0
+                        linhas_dlg_placas.append(
+                            "<tr>"
+                            f"<td class='rx-left rx-placa'>{html.escape(str(r['Placa']))}</td>"
+                            f"<td class='rx-num'>{fmt_br(r['Quilometragem'])} km</td>"
+                            f"<td class='rx-num rx-total'>{fmt_br(r['Custo de manutenção'], True)}</td>"
+                            f"<td class='rx-num'>{perc_p:.1f}%</td>"
+                            "</tr>"
+                        )
+                    soma_km_view = df_placas_view["Quilometragem"].sum()
+                    soma_manut_view = df_placas_view["Custo de manutenção"].sum()
+                    perc_view = (soma_manut_view / total_manut_dlg * 100) if total_manut_dlg > 0 else 0.0
+                    linhas_dlg_placas.append(
+                        "<tr style='background:#F2F5FA;font-weight:800;'>"
+                        "<td class='rx-left rx-total'>TOTAL EXIBIDO</td>"
+                        f"<td class='rx-num rx-total'>{fmt_br(soma_km_view)} km</td>"
+                        f"<td class='rx-num rx-total'>{fmt_br(soma_manut_view, True)}</td>"
+                        f"<td class='rx-num rx-total'>{perc_view:.1f}%</td>"
+                        "</tr>"
+                    )
+
+                    tabela_manut_dlg_html = (
+                        '<div class="rx-table-card">'
+                        '<div class="rx-table-scroll" style="max-height:260px;">'
+                        '<table class="rx-table">'
+                        '<thead><tr>'
+                        '<th>Placa</th>'
+                        '<th style="text-align:right;">KM Rodado</th>'
+                        '<th style="text-align:right;">Custo de Manutenção</th>'
+                        '<th style="text-align:right;">% da Base</th>'
+                        '</tr></thead>'
+                        f'<tbody>{"".join(linhas_dlg_placas)}</tbody>'
+                        '</table></div></div>'
+                    )
+                    st.markdown(tabela_manut_dlg_html, unsafe_allow_html=True)
+                else:
+                    st.info("Nenhuma placa encontrada para os filtros selecionados.")
+
+                # --- TABELA 2: COMBUSTÍVEL DA BASE ---
+                st.markdown('<div style="color:#1A237E;font-size:15px;font-weight:800;margin:14px 0 6px 0;">⛽ Combustível da Base</div>', unsafe_allow_html=True)
+                df_comb_dlg = df_periodo[mask_comb_dlg | (df_periodo["Custo Combustível"] > 0)].copy()
+
+                if not df_comb_dlg.empty:
+                    df_comb_agg = (
+                        df_comb_dlg.groupby(["Mes_Num", "Mes_Nome", "Placa"], as_index=False)["Custo Combustível"]
+                        .sum()
+                        .sort_values(["Mes_Num", "Custo Combustível"], ascending=[True, False])
+                    )
+                    linhas_dlg_comb = []
+                    for _, r in df_comb_agg.iterrows():
+                        perc_c = (r["Custo Combustível"] / total_comb_dlg * 100) if total_comb_dlg > 0 else 0.0
+                        linhas_dlg_comb.append(
+                            "<tr>"
+                            f"<td class='rx-left'>{html.escape(str(r['Mes_Nome']))}</td>"
+                            f"<td class='rx-left rx-placa'>{html.escape(str(r['Placa']))}</td>"
+                            f"<td class='rx-num rx-total'>{fmt_br(r['Custo Combustível'], True)}</td>"
+                            f"<td class='rx-num'>{perc_c:.1f}%</td>"
+                            "</tr>"
+                        )
+                    linhas_dlg_comb.append(
+                        "<tr style='background:#F2F5FA;font-weight:800;'>"
+                        "<td class='rx-left rx-total'>TOTAL COMBUSTÍVEL</td>"
+                        "<td></td>"
+                        f"<td class='rx-num rx-total'>{fmt_br(total_comb_dlg, True)}</td>"
+                        f"<td class='rx-num rx-total'>{'100,0%' if total_comb_dlg > 0 else '0,0%'}</td>"
+                        "</tr>"
+                    )
+
+                    tabela_comb_dlg_html = (
+                        '<div class="rx-table-card">'
+                        '<div class="rx-table-scroll" style="max-height:220px;">'
+                        '<table class="rx-table">'
+                        '<thead><tr>'
+                        '<th>Mês</th>'
+                        '<th>Lançamento / Identificador</th>'
+                        '<th style="text-align:right;">Custo Combustível</th>'
+                        '<th style="text-align:right;">% do Total</th>'
+                        '</tr></thead>'
+                        f'<tbody>{"".join(linhas_dlg_comb)}</tbody>'
+                        '</table></div></div>'
+                    )
+                    st.markdown(tabela_comb_dlg_html, unsafe_allow_html=True)
+                else:
+                    df_comb_agg = pd.DataFrame(columns=["Mes_Num", "Mes_Nome", "Placa", "Custo Combustível"])
+                    st.info("Sem lançamentos de combustível no período selecionado.")
+
+                # Exportação rápida do recorte da janela
+                st.markdown('<div style="height:10px;"></div>', unsafe_allow_html=True)
+                partes_csv = [
+                    f"VISAO DINAMICA - {nome_base_dlg} ({subtitulo_periodo})",
+                    "MANUTENCAO POR PLACA",
+                    df_placas_view.to_csv(index=False, sep=";", decimal=",").strip(),
+                    "",
+                    "COMBUSTIVEL DA BASE",
+                    df_comb_agg[["Mes_Nome", "Placa", "Custo Combustível"]].to_csv(index=False, sep=";", decimal=",").strip()
+                    if not df_comb_agg.empty else "Sem lancamentos"
+                ]
+                st.download_button(
+                    label="📥 Baixar Visão Dinâmica (CSV)",
+                    data="\n".join(partes_csv).encode("utf-8-sig"),
+                    file_name=f"Visao_Dinamica_{str(nome_base_dlg).replace(' ', '_')}_{ano_dlg}.csv",
+                    mime="text/csv",
+                    key="btn_dlg_rx_csv"
+                )
+
             st.markdown(f'<div class="manut-section-title">📍 Raio-X da {rotulo_rx} | {mes_sel}/{ano_sel}</div>', unsafe_allow_html=True)
 
             unidades_rx = sorted(df_base[col_cc].dropna().unique())
-            base_raiox = st.selectbox(
-                f"🔍 Selecione a {rotulo_rx} para análise detalhada:",
-                unidades_rx
-            )
+            col_rx_sel, col_rx_btn = st.columns([3.1, 1.35], gap="small")
+            with col_rx_sel:
+                base_raiox = st.selectbox(
+                    f"🔍 Selecione a {rotulo_rx} para análise detalhada:",
+                    unidades_rx
+                )
+            with col_rx_btn:
+                st.markdown('<div style="height:24px;"></div>', unsafe_allow_html=True)
+                abrir_modal_rx = st.button(
+                    "🔎 Visão Dinâmica (Placas & Comb.)",
+                    use_container_width=True,
+                    disabled=not bool(base_raiox),
+                    key="btn_abrir_visao_dinamica_rx"
+                )
 
             if base_raiox:
                 df_rx_base = df_base[df_base[col_cc] == base_raiox].copy()
+                if abrir_modal_rx:
+                    abrir_visao_dinamica_rx(df_rx_base, base_raiox, mes_sel, mes_num_atual, ano_sel, rotulo_rx)
+
                 df_rx_mes = df_rx_base[df_rx_base["Mes_Num"] == mes_num_atual].copy()
                 df_rx_acum = df_rx_base[df_rx_base["Mes_Num"] <= mes_num_atual].copy()
 
