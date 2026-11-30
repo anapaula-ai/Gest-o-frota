@@ -2327,10 +2327,7 @@ else:
                     y=evol_veiculos["Custo_Mensal"],
                     name="Custo mensal",
                     marker=dict(color="#1A237E"),
-                    text=[fmt_br(v, True) if v > 0 else "" for v in evol_veiculos["Custo_Mensal"]],
-                    textposition="outside",
-                    textfont=dict(size=10, color="#455A64", family="Arial, sans-serif"),
-                    cliponaxis=False,
+                    # Valores financeiros e quantidade aparecem somente no hover.
                     customdata=evol_veiculos[["Veiculos"]].to_numpy(),
                     hovertemplate=(
                         "<b>%{x}</b><br>"
@@ -2359,10 +2356,11 @@ else:
                     autosize=True,
                     paper_bgcolor="rgba(0,0,0,0)",
                     plot_bgcolor="rgba(0,0,0,0)",
-                    margin=dict(r=48, l=58, t=34, b=42),
+                    margin=dict(r=18, l=58, t=34, b=42),
                     font=dict(family="Arial, sans-serif", size=11, color="#455A64"),
-                    bargap=0.34,
-                    hovermode="x unified",
+                    # Espaçamento maior deixa as barras mais estreitas e prepara o gráfico para 12 meses.
+                    bargap=0.58,
+                    hovermode="closest",
                     legend=dict(
                         orientation="h", yanchor="bottom", y=1.02,
                         xanchor="right", x=1, font=dict(size=10)
@@ -2379,14 +2377,16 @@ else:
                         tickfont=dict(size=10)
                     ),
                     yaxis2=dict(
-                        title=dict(text="Veículos", font=dict(size=11)),
+                        # Eixo secundário continua calculando a escala da linha,
+                        # mas fica oculto para eliminar a coluna vertical no lado direito.
                         overlaying="y",
                         side="right",
                         showgrid=False,
+                        showticklabels=False,
+                        ticks="",
+                        title_text="",
                         rangemode="tozero",
-                        range=[0, max(1, max_veiculos_graf * 1.25)],
-                        dtick=1,
-                        tickfont=dict(size=10)
+                        range=[0, max(1, max_veiculos_graf * 1.25)]
                     ),
                     xaxis=dict(
                         title="",
