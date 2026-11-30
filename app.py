@@ -2145,7 +2145,7 @@ else:
             orc_manut_aba = sum(ORCAMENTOS_MANUT_2026.get(inst, 0) for inst in inst_ativas) if ano_sel == 2026 else 0
             perc_manut_aba = (gasto_manut_acum_aba / orc_manut_aba * 100) if orc_manut_aba > 0 else 0
 
-            m1, m2, m3, m4, m5 = st.columns(5)
+            m1, m2, m3, m4 = st.columns(4)
             with m1:
                 if custo_a > 0:
                     if trend_c > 0:
@@ -2168,12 +2168,10 @@ else:
 
                 draw_card("🔧 CUSTO NO MÊS", fmt_br(custo_m, True), texto_vs)
             with m2:
-                draw_card("💰 CUSTO ACUMULADO", fmt_br(gasto_manut_acum_aba, True), f"Até {mes_sel}/{ano_sel}")
-            with m3:
                 draw_card("🚙 VEÍCULOS ATENDIDOS", fmt_br(veiculos_manut_mes), "Com manutenção lançada no mês", is_lower_better=False)
-            with m4:
+            with m3:
                 draw_card("📊 MÉDIA POR VEÍCULO", fmt_br(custo_medio_atendido, True), "Entre veículos atendidos no mês")
-            with m5:
+            with m4:
                 if ano_sel == 2026 and orc_manut_aba > 0:
                     draw_card(
                         "🎯 ORÇAMENTO CONSUMIDO", f"{perc_manut_aba:.1f}%",
