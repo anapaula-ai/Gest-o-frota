@@ -2281,6 +2281,7 @@ else:
             )
 
             # Cada placa física conta apenas uma vez no mês, mesmo com vários lançamentos.
+            # O gráfico apresenta custo como indicador principal e veículos atendidos como apoio.
             df_evol_manut = df_acumulado_ate_mes_manut[
                 (df_acumulado_ate_mes_manut["Custo de manutenção"].fillna(0) > 0) &
                 (df_acumulado_ate_mes_manut["Placa"].astype(str).str.fullmatch(
@@ -2288,68 +2289,112 @@ else:
                 ))
             ].copy()
 
+            meses_grafico = pd.DataFrame({"Mes_Num": range(1, mes_num_atual + 1)})
+            meses_grafico["Mes_Nome"] = meses_grafico["Mes_Num"].map(meses_pt)
+
             if not df_evol_manut.empty:
                 evol_veiculos = (
                     df_evol_manut
-                    .groupby(["Mes_Num", "Mes_Nome"], as_index=False)
+                    .groupby("Mes_Num", as_index=False)
                     .agg(
                         Veiculos=("Placa", "nunique"),
                         Custo_Mensal=("Custo de manutenção", "sum")
                     )
-                    .sort_values("Mes_Num")
+                )
+            else:
+                evol_veiculos = pd.DataFrame(
+                    columns=["Mes_Num", "Veiculos", "Custo_Mensal"]
                 )
 
-                evol_veiculos["Rotulo"] = evol_veiculos.apply(
-                    lambda r: f"<b>{int(r['Veiculos'])} veículos</b><br>{fmt_br(r['Custo_Mensal'], True)}",
-                    axis=1
-                )
+            evol_veiculos = meses_grafico.merge(
+                evol_veiculos, on="Mes_Num", how="left"
+            )
+            evol_veiculos["Veiculos"] = evol_veiculos["Veiculos"].fillna(0).astype(int)
+            evol_veiculos["Custo_Mensal"] = evol_veiculos["Custo_Mensal"].fillna(0)
 
-                fig_evol = px.bar(
-                    evol_veiculos,
-                    x="Mes_Nome",
-                    y="Veiculos",
-                    text="Rotulo",
-                    color_discrete_sequence=["#1A237E"]
-                )
+            if not evol_veiculos.empty:
+                fig_evol = go.Figure()
 
-                fig_evol.update_traces(
-                    texttemplate="%{text}",
+                fig_evol.add_trace(go.Bar(
+                    x=evol_veiculos["Mes_Nome"],
+                    y=evol_veiculos["Custo_Mensal"],
+                    name="Custo mensal",
+                    marker=dict(color="#1A237E"),
+                    text=[fmt_br(v, True) if v > 0 else "" for v in evol_veiculos["Custo_Mensal"]],
                     textposition="outside",
-                    textfont=dict(size=12, family="Arial, sans-serif", color="#455A64"),
+                    textfont=dict(size=10, color="#455A64", family="Arial, sans-serif"),
                     cliponaxis=False,
-                    customdata=evol_veiculos[["Custo_Mensal"]].to_numpy(),
+                    customdata=evol_veiculos[["Veiculos"]].to_numpy(),
                     hovertemplate=(
                         "<b>%{x}</b><br>"
-                        "Veículos em manutenção: %{y:.0f}<br>"
-                        "Custo do mês: R$ %{customdata[0]:,.2f}"
+                        "Custo de manutenção: R$ %{y:,.2f}<br>"
+                        "Veículos atendidos: %{customdata[0]}"
                         "<extra></extra>"
                     )
-                )
+                ))
 
-                max_veiculos = evol_veiculos["Veiculos"].max()
+                fig_evol.add_trace(go.Scatter(
+                    x=evol_veiculos["Mes_Nome"],
+                    y=evol_veiculos["Veiculos"],
+                    name="Veículos atendidos",
+                    mode="lines+markers",
+                    yaxis="y2",
+                    line=dict(color="#E58A26", width=2.5),
+                    marker=dict(size=7, color="#E58A26", line=dict(color="#FFFFFF", width=1)),
+                    hovertemplate="<b>%{x}</b><br>Veículos atendidos: %{y}<extra></extra>"
+                ))
+
+                max_custo_graf = float(evol_veiculos["Custo_Mensal"].max())
+                max_veiculos_graf = int(evol_veiculos["Veiculos"].max())
 
                 fig_evol.update_layout(
-                    height=440,
+                    height=350,
+                    autosize=True,
                     paper_bgcolor="rgba(0,0,0,0)",
                     plot_bgcolor="rgba(0,0,0,0)",
-                    margin=dict(r=20, l=12, t=42, b=8),
-                    font=dict(family="Arial, sans-serif", size=13, color="#455A64"),
-                    yaxis=dict(
-                        title="Veículos em Manutenção",
-                        showgrid=True,
-                        gridcolor="#E0E0E0",
-                        range=[0, max_veiculos * 1.35],
-                        dtick=1
+                    margin=dict(r=48, l=58, t=34, b=42),
+                    font=dict(family="Arial, sans-serif", size=11, color="#455A64"),
+                    bargap=0.34,
+                    hovermode="x unified",
+                    legend=dict(
+                        orientation="h", yanchor="bottom", y=1.02,
+                        xanchor="right", x=1, font=dict(size=10)
                     ),
-                    xaxis=dict(title="", tickfont=dict(size=13)),
-                    showlegend=False,
+                    yaxis=dict(
+                        title=dict(text="Custo mensal (R$)", font=dict(size=11)),
+                        showgrid=True,
+                        gridcolor="#E5EAF0",
+                        zeroline=False,
+                        rangemode="tozero",
+                        range=[0, max_custo_graf * 1.22 if max_custo_graf > 0 else 1],
+                        tickformat="~s",
+                        separatethousands=True,
+                        tickfont=dict(size=10)
+                    ),
+                    yaxis2=dict(
+                        title=dict(text="Veículos", font=dict(size=11)),
+                        overlaying="y",
+                        side="right",
+                        showgrid=False,
+                        rangemode="tozero",
+                        range=[0, max(1, max_veiculos_graf * 1.25)],
+                        dtick=1,
+                        tickfont=dict(size=10)
+                    ),
+                    xaxis=dict(
+                        title="",
+                        showgrid=False,
+                        tickfont=dict(size=10),
+                        automargin=True
+                    ),
+                    showlegend=True,
                     separators=",."
                 )
 
                 st.plotly_chart(
                     fig_evol,
                     use_container_width=True,
-                    config={"displayModeBar": False}
+                    config={"displayModeBar": False, "responsive": True}
                 )
             else:
                 st.info("Sem dados mensais de manutenção para a seleção atual.")
