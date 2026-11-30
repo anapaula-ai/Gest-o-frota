@@ -2289,8 +2289,15 @@ else:
                 ))
             ].copy()
 
+            # Dicionário local: meses_pt usado no tratamento inicial dos dados
+            # pertence a outro escopo e não fica disponível nesta rotina da aba.
+            nomes_meses_pt = {
+                1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril",
+                5: "Maio", 6: "Junho", 7: "Julho", 8: "Agosto",
+                9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro"
+            }
             meses_grafico = pd.DataFrame({"Mes_Num": range(1, mes_num_atual + 1)})
-            meses_grafico["Mes_Nome"] = meses_grafico["Mes_Num"].map(meses_pt)
+            meses_grafico["Mes_Nome"] = meses_grafico["Mes_Num"].map(nomes_meses_pt)
 
             if not df_evol_manut.empty:
                 evol_veiculos = (
