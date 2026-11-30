@@ -1515,18 +1515,12 @@ else:
 
             if inst_sel == "AMES":
                 nome_unidade = "Base Social"
-                titulo_ranking_unidades = "📍 Bases Sociais | Maior Custo Acumulado"
-                titulo_raiox_unidades = "🔎 Raio-X das Bases Sociais"
                 contexto_inst = "AMES · Apoio à atuação missionária"
             elif inst_sel == "IAV":
                 nome_unidade = "Centro de Custo"
-                titulo_ranking_unidades = "🏢 Centros de Custo | Maior Custo Acumulado"
-                titulo_raiox_unidades = "🔎 Raio-X dos Centros de Custo"
                 contexto_inst = "IAV · Estrutura, projetos e serviços"
             else:
                 nome_unidade = "Unidade"
-                titulo_ranking_unidades = "📊 Unidades | Maior Custo Acumulado"
-                titulo_raiox_unidades = "🔎 Raio-X das Unidades"
                 contexto_inst = "AMES + IAV · Visão consolidada"
 
             st.caption(f"{contexto_inst} · Acumulado até {mes_sel}/{ano_sel}")
@@ -1652,7 +1646,7 @@ else:
             # ==========================================================
             # LINHA 1 — PRINCIPAIS INDICADORES FINANCEIROS
             # ==========================================================
-            c1, c2, c3, c4, c5 = st.columns(5)
+            c1, c2, c3, c4 = st.columns(4)
 
             with c1:
                 draw_card(
@@ -1711,18 +1705,11 @@ else:
                         "Orçamento não cadastrado para o ano"
                     )
 
-            with c5:
-                draw_card(
-                    "💳 CUSTO MÉDIO POR VEÍCULO",
-                    fmt_br(custo_medio_veiculo, True) if qtd_frota > 0 else "—",
-                    f"Custo acumulado ÷ {fmt_br(qtd_frota)} ativos cadastrados" if qtd_frota > 0 else "Sem ativos cadastrados na seleção",
-                    is_lower_better=False
-                )
 
             # ==========================================================
             # LINHA 2 — INDICADORES DA FROTA E DESEMPENHO
             # ==========================================================
-            f1, f2, f3, f4, f5 = st.columns(5)
+            f1, f2, f3 = st.columns(3)
 
             with f1:
                 draw_card(
@@ -1741,22 +1728,6 @@ else:
                 )
 
             with f3:
-                draw_card(
-                    "🛣️ KM ACUMULADOS",
-                    fmt_br(km_total_global),
-                    f"Até {mes_sel}/{ano_sel}",
-                    is_lower_better=False
-                )
-
-            with f4:
-                draw_card(
-                    "📊 CPK GLOBAL",
-                    f"{fmt_br(cpk_global, True)}/km" if km_total_global > 0 else "—",
-                    "Custo acumulado ÷ km acumulados" if km_total_global > 0 else "Sem quilometragem na seleção",
-                    is_lower_better=True
-                )
-
-            with f5:
                 draw_card(
                     "🚘 VEÍCULO DE MAIOR CUSTO",
                     veiculo_maior_custo,
@@ -1829,83 +1800,6 @@ else:
                     )
 
                 st.markdown('<div class="exec-divider"></div>', unsafe_allow_html=True)
-
-            # ---------- Semáforo Gerencial ----------
-            st.markdown('<div class="exec-section-title">🚦 Semáforo Gerencial</div>', unsafe_allow_html=True)
-
-            # O semáforo compara o percentual do orçamento anual já consumido
-            # com o percentual do ano transcorrido até o mês selecionado.
-            # Verde: até 5 p.p. acima do ritmo esperado
-            # Amarelo: entre 5 e 15 p.p. acima
-            # Vermelho: mais de 15 p.p. acima ou orçamento já ultrapassado
-            perc_tempo_semaforo = (mes_num_atual / 12) * 100 if mes_num_atual > 0 else 0
-
-            def classificar_semaforo(real, orcado):
-                if ano_sel != 2026 or orcado <= 0:
-                    return {
-                        "classe": "na",
-                        "status": "Sem referência",
-                        "execucao": None,
-                        "detalhe": "Orçamento anual não cadastrado"
-                    }
-
-                execucao = (real / orcado * 100) if orcado > 0 else 0
-                desvio = execucao - perc_tempo_semaforo
-
-                if execucao > 100 or desvio > 15:
-                    classe = "critical"
-                    status = "Acima do esperado"
-                elif desvio > 5:
-                    classe = "warning"
-                    status = "Atenção orçamentária"
-                else:
-                    classe = "ok"
-                    status = "Execução esperada"
-
-                detalhe = f"{execucao:.1f}% usado · ritmo esperado {perc_tempo_semaforo:.1f}%"
-                return {
-                    "classe": classe,
-                    "status": status,
-                    "execucao": execucao,
-                    "detalhe": detalhe
-                }
-
-            itens_semaforo = [
-                ("Manutenção", gasto_manut_acum, orc_manut),
-                ("Combustível", gasto_comb_acum, orc_comb),
-                ("Seguro", gasto_seguro_acum, orc_seg),
-            ]
-
-            # Rastreador não se aplica à AMES. No consolidado e no IAV,
-            # a categoria permanece visível, usando apenas o orçamento do IAV.
-            if inst_sel != "AMES":
-                itens_semaforo.append(("Rastreador", gasto_rastreador_acum, orc_rast))
-
-            cards_semaforo = []
-            for nome_sem, real_sem, orc_sem in itens_semaforo:
-                sem = classificar_semaforo(real_sem, orc_sem)
-                valor_gasto_sem = fmt_br(real_sem, True)
-                cards_semaforo.append(
-                    f'<div class="semaforo-card {sem["classe"]}">'
-                    f'<div class="semaforo-top">'
-                    f'<div class="semaforo-label">{nome_sem}</div>'
-                    f'<div class="semaforo-dot"></div>'
-                    f'</div>'
-                    f'<div class="semaforo-status">{sem["status"]}</div>'
-                    f'<div class="semaforo-detail">'
-                    f'<span class="semaforo-cost-label">Custo acumulado</span>'
-                    f'<span class="semaforo-cost">{valor_gasto_sem}</span>'
-                    f'<span class="semaforo-progress-text">{sem["detalhe"]}</span>'
-                    f'</div>'
-                    f'</div>'
-                )
-
-            qtd_cards_semaforo = len(itens_semaforo)
-            st.markdown(
-                f'<div class="semaforo-wrap" style="grid-template-columns:repeat({qtd_cards_semaforo},minmax(0,1fr));">'
-                + ''.join(cards_semaforo) + '</div>',
-                unsafe_allow_html=True
-            )
 
             # ---------- Leitura financeira executiva ----------
             col_recursos, col_orcado = st.columns([1, 1.45])
@@ -2225,92 +2119,6 @@ else:
                     st.info("Sem placas físicas disponíveis na seleção.")
 
             st.markdown('<div class="exec-divider"></div>', unsafe_allow_html=True)
-
-            # ---------- Ranking de Bases Sociais / Centros de Custo ----------
-            df_unidades = df_fin_exec.groupby(["Instituição", "Unidade_Gestao"], as_index=False).agg({
-                "Custo de manutenção": "sum",
-                "Custo Combustível": "sum",
-                "Custo de seguro": "sum",
-                "Custo de Rastreador": "sum",
-                "Custo_Total": "sum",
-                "Quilometragem": "sum"
-            })
-
-            if not df_frota_atual.empty:
-                frota_unid = df_frota_atual.groupby(["Instituição", "Unidade_Gestao"])["Frota_ID"].nunique().reset_index(name="Ativos")
-                df_unidades = pd.merge(df_unidades, frota_unid, on=["Instituição", "Unidade_Gestao"], how="left")
-            else:
-                df_unidades["Ativos"] = 0
-
-            df_unidades["Ativos"] = df_unidades["Ativos"].fillna(0).astype(int)
-            df_unidades["Custo/KM"] = df_unidades.apply(
-                lambda r: r["Custo_Total"] / r["Quilometragem"] if r["Quilometragem"] > 0 else 0, axis=1
-            )
-
-            col_rank, col_top = st.columns([1.25, 1])
-            with col_rank:
-                st.markdown(f'<div class="exec-section-title">{titulo_ranking_unidades}</div>', unsafe_allow_html=True)
-                top_unidades = df_unidades[df_unidades["Custo_Total"] > 0].nlargest(8, "Custo_Total").sort_values("Custo_Total")
-                if not top_unidades.empty:
-                    fig_unid = px.bar(
-                        top_unidades,
-                        x="Custo_Total", y="Unidade_Gestao", orientation="h",
-                        text="Custo_Total", color="Instituição",
-                        color_discrete_map={"AMES": "#0288D1", "IAV": "#F57C00"}
-                    )
-                    fig_unid.update_traces(
-                        texttemplate='<b>R$ %{text:,.0f}</b>',
-                        textposition='outside',
-                        textfont=dict(size=14),
-                        cliponaxis=False
-                    )
-                    fig_unid.update_layout(
-                        height=430, separators=',.',
-                        paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                        margin=dict(l=15, r=125, t=12, b=4),
-                        font=dict(family='Arial, sans-serif', size=13, color='#455A64'),
-                        xaxis=dict(showticklabels=False, showgrid=False, zeroline=False, title=None),
-                        yaxis=dict(title="", automargin=True, tickfont=dict(size=14, color="#455A64", family="Arial, sans-serif")),
-                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title="", font=dict(size=12))
-                    )
-                    st.plotly_chart(fig_unid, use_container_width=True, config={'displayModeBar': False})
-                else:
-                    st.info("Sem custos para exibir nesta seleção.")
-
-            with col_top:
-                st.markdown(f'<div class="exec-section-title">{titulo_raiox_unidades}</div>', unsafe_allow_html=True)
-                tabela_unid = df_unidades[df_unidades["Custo_Total"] > 0].nlargest(8, "Custo_Total")[
-                    ["Instituição", "Unidade_Gestao", "Ativos", "Quilometragem", "Custo_Total", "Custo/KM"]
-                ].rename(columns={"Unidade_Gestao": nome_unidade})
-                if not tabela_unid.empty:
-                    linhas = []
-                    mostrar_inst = inst_sel == "TODAS"
-                    for _, r in tabela_unid.iterrows():
-                        tag = f'<span class="rx-inst">{r["Instituição"]}</span>' if mostrar_inst else ""
-                        linhas.append(
-                            f'<div class="rx-row">'
-                            f'<div class="rx-name">{r[nome_unidade]}{tag}</div>'
-                            f'<div class="rx-ativos">{int(r["Ativos"])} ativos</div>'
-                            f'<div class="rx-km">{fmt_br(r["Quilometragem"])} km</div>'
-                            f'<div class="rx-money">{fmt_br(r["Custo_Total"], True)}</div>'
-                            f'<div class="rx-badge">{fmt_br(r["Custo/KM"], True)}/km</div>'
-                            f'</div>'
-                        )
-
-                    cabecalho_rx = (
-                        '<div class="rx-header">'
-                        f'<div>{nome_unidade}</div>'
-                        '<div style="text-align:right">Ativos</div>'
-                        '<div style="text-align:right">KM</div>'
-                        '<div style="text-align:right">Custo Total</div>'
-                        '<div style="text-align:right">Custo/KM</div>'
-                        '</div>'
-                    )
-
-                    st.markdown(
-                        '<div class="rx-list">' + cabecalho_rx + "".join(linhas) + '</div>',
-                        unsafe_allow_html=True
-                    )
 
         with tab_manut:
             # ================= VISÃO MENSAL =================
