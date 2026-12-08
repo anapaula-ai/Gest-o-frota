@@ -1481,8 +1481,12 @@ else:
         df_apenas_manut = df_base[~df_base["Placa"].str.startswith("COMBUSTÍVEL", na=False)]
 
         try:
-            mes_num_atual = df_ano[df_ano["Mes_Nome"] == mes_sel]["Mes_Num"].iloc[0]
-        except:
+            valor_mes = pd.to_numeric(
+                df_ano.loc[df_ano["Mes_Nome"] == mes_sel, "Mes_Num"],
+                errors="coerce"
+            ).dropna().iloc[0]
+            mes_num_atual = int(valor_mes)
+        except (IndexError, TypeError, ValueError):
             mes_num_atual = 1
 
         df_filtrado_mes_manut = df_apenas_manut[df_apenas_manut["Mes_Nome"] == mes_sel]
