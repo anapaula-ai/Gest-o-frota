@@ -6,6 +6,7 @@ import plotly.graph_objects as go  # Adicionado para o gráfico de rosca
 import time  # Adicionado para forçar atualização do cache do Google
 import re
 import html
+import unicodedata
 
 # ==========================================
 # 1. CONFIGURAÇÃO DA PÁGINA
@@ -1389,7 +1390,36 @@ else:
             st.error(f"Erro ao carregar dados. Verifique se o link está correto: {e}")
             return pd.DataFrame()
 
+    def padronizar_nomes_unidades(serie):
+        # Chave estrita: apenas caixa, espaços e acentos; preserva pontuação e códigos.
+        def limpar_texto(valor):
+            return unicodedata.normalize("NFC", re.sub(r"\s+", " ", str(valor)).strip().upper())
+
+        def chave(valor):
+            return "".join(
+                c for c in unicodedata.normalize("NFD", valor)
+                if not unicodedata.combining(c)
+            )
+
+        textos = serie.map(limpar_texto)
+        # Preserva a grafia acentuada já existente na fonte, quando disponível.
+        # Empates são determinísticos e não dependem da ordem dos lançamentos.
+        representantes = {}
+        for texto in textos.unique():
+            k = chave(texto)
+            criterio = (sum(unicodedata.combining(c) != 0 for c in unicodedata.normalize("NFD", texto)), texto)
+            anterior = representantes.get(k)
+            if anterior is None or criterio > anterior[0]:
+                representantes[k] = (criterio, texto)
+        return textos.map(lambda texto: representantes[chave(texto)][1])
+
     df = load_data()
+    if not df.empty:
+        # Padroniza em memória, antes de criar os filtros, sem editar a planilha.
+        df = df.copy()
+        for coluna_unidade in ("Base", "Centro de Custo"):
+            if coluna_unidade in df.columns:
+                df[coluna_unidade] = padronizar_nomes_unidades(df[coluna_unidade])
 
     # VERBAS (Definidas apenas para 2026)
     ORCAMENTOS_MANUT_2026 = {"AMES": 987380.00, "IAV": 305434.00}
@@ -1579,8 +1609,8 @@ else:
                 )
                 df_frota_atual["Unidade_Gestao"] = df_frota_atual[col_cc].apply(limpar_unidade)
                 if cc_sel != "TODOS":
-                    unidade_sel_limpa = limpar_unidade(cc_sel)
-                    df_frota_atual = df_frota_atual[df_frota_atual["Unidade_Gestao"] == unidade_sel_limpa]
+                    # O filtro principal usa o nome padronizado completo, inclusive o código.
+                    df_frota_atual = df_frota_atual[df_frota_atual[col_cc] == cc_sel]
 
             # ---------- Indicadores executivos ----------
             gasto_manut_acum = df_fin_exec["Custo de manutenção"].sum()
