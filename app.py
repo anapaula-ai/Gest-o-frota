@@ -1590,7 +1590,7 @@ else:
             custo_total_global = df_fin_exec["Custo_Total"].sum()
             km_total_global = df_fin_exec["Quilometragem"].sum()
             qtd_frota = df_frota_atual["Frota_ID"].nunique() if not df_frota_atual.empty else 0
-            # Indicador exclusivo do card: não altera a composição geral da frota.
+            # Indicador compartilhado: exclui reboques e alugados sem alterar a relação completa.
             qtd_frota_propria_motorizada = (
                 df_frota_atual.loc[
                     ~df_frota_atual["Frota_ID"].str.contains(r"REBOQUE|ALUGAD", case=False, na=False),
@@ -4132,13 +4132,11 @@ else:
             st.markdown(f'<div class="manut-section-title">📋 Relação da Frota | {ano_sel}</div>', unsafe_allow_html=True)
             st.markdown('<div class="frota-subtitle">Lista atualizada da frota vinculada às bases, segmentada por categoria em uma única relação.</div>', unsafe_allow_html=True)
             
-            pattern_digitais = "VEÍCUL|VEICUL|ALUGAD|MOTO|KOMBI|TRICICLO|REBOQUE|SPRINTER|ÔNIBUS|ONIBUS|MICRO"
-            mask_frota_aba = df_base_completa["Placa"].astype(str).str.contains(pattern_digitais, case=False, na=False)
+            # Usa o mesmo cadastro e o mesmo vínculo por unidade da Visão Geral.
+            # A relação completa continua incluindo reboques e veículos alugados.
+            df_frota_unica = df_frota_atual.copy()
             
-            df_frota = df_base_completa[mask_frota_aba].copy()
-            
-            if not df_frota.empty:
-                df_frota_unica = df_frota.sort_values("Mes_Num", ascending=False).drop_duplicates(subset=["Placa"])
+            if not df_frota_unica.empty:
                 
                 def classificar_frota(placa):
                     texto = str(placa).upper()
@@ -4158,15 +4156,15 @@ else:
                 # Indicadores rápidos da composição da frota
                 total_frota = len(df_frota_unica)
                 total_alugados = (df_frota_unica['Categoria'] == 'Alugados').sum()
-                # Tudo que não estiver classificado como Alugado pertence à frota própria.
-                total_proprios = total_frota - total_alugados
-                total_outros = 0
+                # Mesmo indicador utilizado em Ativos Cadastrados e na média da manutenção.
+                total_proprios = qtd_frota_propria_motorizada
+                total_reboques = total_frota - total_alugados - total_proprios
 
                 fc1, fc2, fc3 = st.columns(3)
                 with fc1:
-                    draw_card("🚘 TOTAL DA FROTA", fmt_br(total_frota), "Registros ativos no cadastro", is_lower_better=False)
+                    draw_card("🚘 TOTAL DA FROTA", fmt_br(total_frota), f"Registros ativos no cadastro · {fmt_br(total_reboques)} reboques", is_lower_better=False)
                 with fc2:
-                    draw_card("🔑 FROTA PRÓPRIA", fmt_br(total_proprios), "Todos os ativos, exceto alugados", is_lower_better=False)
+                    draw_card("🔑 FROTA PRÓPRIA", fmt_br(total_proprios), "Ativos cadastrados, exceto reboques e alugados", is_lower_better=False)
                 with fc3:
                     draw_card("🚙 ALUGADOS", fmt_br(total_alugados), "Veículos locados", is_lower_better=False)
 
