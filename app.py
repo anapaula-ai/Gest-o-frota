@@ -2927,16 +2927,6 @@ else:
             with seg_c2:
                 draw_card('MÉDIA MENSAL DE SEGURO', fmt_br(seg_media, True), f'Até {seg_mes} · {seg_nmeses} mês(es) com movimentação')
 
-            st.markdown('<div class="manut-subsection-title">Histórico mensal de seguro</div>', unsafe_allow_html=True)
-            st.caption(f'Janeiro a {seg_mes}/{seg_ano}' if mes_num_atual > 1 else f'{seg_mes}/{seg_ano}')
-            seg_tabela = pd.DataFrame({'Mês': seg_nomes, 'Valor do seguro': seg_mensal.to_numpy()})
-            seg_tabela.loc[len(seg_tabela)] = ['Total acumulado', seg_total]
-            seg_html = '<div class="rx-table-card"><table class="rx-table"><thead><tr><th>Mês</th><th style="text-align:right">Valor do seguro</th></tr></thead><tbody>'
-            for _, seg_linha in seg_tabela.iterrows():
-                seg_classe = 'rx-total' if seg_linha['Mês'] == 'Total acumulado' else ''
-                seg_estilo_mes = ' style="background:#EAF1F7;font-weight:700;"' if seg_linha['Mês'] == seg_mes else ''
-                seg_html += f'<tr{seg_estilo_mes}><td class="{seg_classe}">{seg_linha["Mês"]}</td><td class="rx-num {seg_classe}">{fmt_br(seg_linha["Valor do seguro"], True)}</td></tr>'
-            st.markdown(seg_html + '</tbody></table></div>', unsafe_allow_html=True)
             if seg_mov.empty:
                 st.info('Nenhum lançamento de seguro encontrado para esta seleção.')
             st.caption('Meses sem lançamentos são apresentados com valor zero. A média considera apenas os meses com movimentação de seguro.')
