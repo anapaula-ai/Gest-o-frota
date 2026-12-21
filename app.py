@@ -1590,6 +1590,13 @@ else:
             custo_total_global = df_fin_exec["Custo_Total"].sum()
             km_total_global = df_fin_exec["Quilometragem"].sum()
             qtd_frota = df_frota_atual["Frota_ID"].nunique() if not df_frota_atual.empty else 0
+            # Indicador exclusivo do card: não altera a composição geral da frota.
+            qtd_frota_propria_motorizada = (
+                df_frota_atual.loc[
+                    ~df_frota_atual["Frota_ID"].str.contains(r"REBOQUE|ALUGAD", case=False, na=False),
+                    "Frota_ID"
+                ].nunique() if not df_frota_atual.empty else 0
+            )
 
             # Indicadores médios da frota.
             # Custo médio por veículo = custo acumulado da seleção / quantidade de ativos cadastrados.
@@ -1718,8 +1725,8 @@ else:
             with f1:
                 draw_card(
                     "🚙 ATIVOS CADASTRADOS",
-                    fmt_br(qtd_frota),
-                    "Ativos no último vínculo conhecido do ano",
+                    fmt_br(qtd_frota_propria_motorizada),
+                    "Ativos cadastrados, exceto reboques e alugados",
                     is_lower_better=False
                 )
 
