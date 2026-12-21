@@ -2863,71 +2863,66 @@ else:
             else:
                 st.info("Nenhum custo de Seguro ou Rastreador lançado nestes meses.")
 
-            # Consulta independente de seguro realizado por unidade
+            # Consulta de seguro realizado por unidade, vinculada aos filtros gerais.
             st.markdown('<div class="manut-divider"></div>', unsafe_allow_html=True)
             st.markdown('<div class="manut-section-title">Consulta de Seguro por Base / Centro de Custo</div>', unsafe_allow_html=True)
-            st.markdown('<div class="exec-section-subtitle">Valores realizados de seguro, sem rastreadores. Consulta independente dos filtros gerais.</div>', unsafe_allow_html=True)
+            st.markdown('<div class="exec-section-subtitle">Valores realizados de seguro, sem rastreadores.</div>', unsafe_allow_html=True)
+            seg_ano = ano_sel
+            seg_mes = mes_sel
+            seg_inst = inst_sel
+            seg_base = cc_sel
+            seg_inst_label = 'Todas as instituições' if seg_inst == 'TODAS' else seg_inst
+            seg_base_label = 'Todas as unidades' if seg_base == 'TODOS' else seg_base
+            st.caption(f'{seg_inst_label} · {seg_base_label} · {seg_mes}/{seg_ano}')
+
             seg_meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
-            with st.container(border=True):
-                cs_inst, cs_base, cs_ano, cs_mes = st.columns([1, 2, 1, 1])
-                with cs_ano:
-                    seg_ano = st.selectbox('Ano da consulta', sorted(df['Ano'].unique(), reverse=True), key='seg_consulta_ano')
-                seg_dados = df.loc[(df['Ano'] == seg_ano) & df['Mes_Num'].between(1, 12)].copy()
-                # Mesmo universo de lançamentos financeiros da aba Seguro/Rastreadores.
-                seg_dados = seg_dados.loc[~seg_dados['Placa'].astype(str).str.contains(pattern_digitais, case=False, na=True)].copy()
-                with cs_inst:
-                    seg_inst = st.selectbox('Instituição', ['TODAS'] + sorted(seg_dados['Instituição'].dropna().unique()), key='seg_consulta_inst')
-                if seg_inst != 'TODAS':
-                    seg_dados = seg_dados.loc[seg_dados['Instituição'] == seg_inst].copy()
-                seg_dados['_unidade_seg'] = seg_dados[col_cc].fillna('').astype(str).str.strip()
-                seg_dados['_unidade_seg'] = seg_dados['_unidade_seg'].replace(r'(?i)^(nan|none|0|0\.0)?$', 'Não informado', regex=True)
-                with cs_base:
-                    seg_base = st.selectbox('Base / Centro de Custo', ['TODOS'] + sorted(seg_dados['_unidade_seg'].unique()), key='seg_consulta_base')
-                if seg_base != 'TODOS':
-                    seg_dados = seg_dados.loc[seg_dados['_unidade_seg'] == seg_base].copy()
-                with cs_mes:
-                    seg_mes = st.selectbox('Mês', ['TODOS'] + seg_meses, key='seg_consulta_mes')
-            seg_periodo = list(range(1, 13)) if seg_mes == 'TODOS' else [seg_meses.index(seg_mes) + 1]
-            seg_dados = seg_dados.loc[seg_dados['Mes_Num'].isin(seg_periodo)].copy()
+            seg_periodo = list(range(1, mes_num_atual + 1))
             seg_nomes = [seg_meses[i - 1] for i in seg_periodo]
+            # A base completa já respeita ano, instituição e centro de custo do topo.
+            # Somente placas digitais iniciadas por SEGURO integram esta consulta.
+            seg_mask = df_base_completa['Placa'].astype(str).str.strip().str.upper().str.startswith('SEGURO', na=False)
+            seg_dados = df_base_completa.loc[seg_mask & df_base_completa['Mes_Num'].isin(seg_periodo)].copy()
+            seg_dados['_unidade_seg'] = seg_dados[col_cc].fillna('').astype(str).str.strip()
+            seg_dados['_unidade_seg'] = seg_dados['_unidade_seg'].replace(r'(?i)^(nan|none|0|0\.0)?$', 'Não informado', regex=True)
             seg_mov = seg_dados.loc[seg_dados['Custo de seguro'] != 0]
             seg_mensal = seg_dados.groupby('Mes_Num')['Custo de seguro'].sum().reindex(seg_periodo, fill_value=0)
             seg_total = seg_mensal.sum()
+            seg_valor_mes = seg_mensal.loc[mes_num_atual]
             seg_nmeses = seg_mov['Mes_Num'].nunique()
             seg_media = seg_total / seg_nmeses if seg_nmeses else 0
+
             seg_c1, seg_c2 = st.columns(2)
             with seg_c1:
-                draw_card('VALOR REALIZADO NO ANO' if seg_mes == 'TODOS' else 'VALOR REALIZADO NO MÊS', fmt_br(seg_total, True), f'{seg_ano}' if seg_mes == 'TODOS' else f'{seg_mes} / {seg_ano}')
+                draw_card('VALOR REALIZADO NO MÊS', fmt_br(seg_valor_mes, True), f'{seg_mes} / {seg_ano}')
             with seg_c2:
-                draw_card('MÉDIA MENSAL', fmt_br(seg_media, True), f'{seg_nmeses} mês(es) com movimentação de seguro')
+                draw_card('MÉDIA MENSAL DE SEGURO', fmt_br(seg_media, True), f'Até {seg_mes} · {seg_nmeses} mês(es) com movimentação')
+
             st.markdown('<div class="manut-subsection-title">Histórico mensal de seguro</div>', unsafe_allow_html=True)
+            st.caption(f'Janeiro a {seg_mes}/{seg_ano}' if mes_num_atual > 1 else f'{seg_mes}/{seg_ano}')
             seg_tabela = pd.DataFrame({'Mês': seg_nomes, 'Valor do seguro': seg_mensal.to_numpy()})
-            seg_tabela.loc[len(seg_tabela)] = ['Total', seg_total]
+            seg_tabela.loc[len(seg_tabela)] = ['Total acumulado', seg_total]
             seg_html = '<div class="rx-table-card"><table class="rx-table"><thead><tr><th>Mês</th><th style="text-align:right">Valor do seguro</th></tr></thead><tbody>'
             for _, seg_linha in seg_tabela.iterrows():
-                seg_classe = 'rx-total' if seg_linha['Mês'] == 'Total' else ''
-                seg_html += f'<tr><td class="{seg_classe}">{seg_linha["Mês"]}</td><td class="rx-num {seg_classe}">{fmt_br(seg_linha["Valor do seguro"], True)}</td></tr>'
+                seg_classe = 'rx-total' if seg_linha['Mês'] == 'Total acumulado' else ''
+                seg_estilo_mes = ' style="background:#EAF1F7;font-weight:700;"' if seg_linha['Mês'] == seg_mes else ''
+                seg_html += f'<tr{seg_estilo_mes}><td class="{seg_classe}">{seg_linha["Mês"]}</td><td class="rx-num {seg_classe}">{fmt_br(seg_linha["Valor do seguro"], True)}</td></tr>'
             st.markdown(seg_html + '</tbody></table></div>', unsafe_allow_html=True)
             if seg_mov.empty:
                 st.info('Nenhum lançamento de seguro encontrado para esta seleção.')
-            st.caption('Meses sem lançamentos são apresentados com valor zero.')
-            # Detalhamento por instituição e unidade para consultas consolidadas.
+            st.caption('Meses sem lançamentos são apresentados com valor zero. A média considera apenas os meses com movimentação de seguro.')
+
+            # Exportação do histórico e detalhamento pela mesma seleção principal.
             seg_export = seg_dados.groupby(['Instituição', '_unidade_seg', 'Mes_Num'])['Custo de seguro'].sum().unstack(fill_value=0).reindex(columns=seg_periodo, fill_value=0)
             seg_export.columns = seg_nomes
-            seg_export['Total'] = seg_export.sum(axis=1)
+            seg_export['Total acumulado'] = seg_export.sum(axis=1)
             seg_export = seg_export.reset_index().rename(columns={'_unidade_seg': 'Base / Centro de Custo'})
             seg_export.insert(0, 'Ano', seg_ano)
-            if seg_mes != 'TODOS':
-                seg_export = seg_export.drop(columns=['Total']).rename(columns={seg_mes: 'Valor do seguro'})
-                seg_export.insert(1, 'Mês', seg_mes)
-            seg_col_valor = 'Total' if seg_mes == 'TODOS' else 'Valor do seguro'
-            seg_export = seg_export.sort_values(seg_col_valor, ascending=False)
+            seg_export = seg_export.sort_values('Total acumulado', ascending=False)
             if not seg_export.empty:
                 st.markdown('<div class="manut-subsection-title">Detalhamento por Base / Centro de Custo</div>', unsafe_allow_html=True)
-                seg_resumo = seg_export[['Instituição', 'Base / Centro de Custo', seg_col_valor]]
-                st.dataframe(seg_resumo.style.format({seg_col_valor: lambda v: fmt_br(v, True)}), hide_index=True, use_container_width=True)
-            seg_sufixo = '' if seg_mes == 'TODOS' else f'_{seg_periodo[0]:02d}'
-            st.download_button('Baixar consulta de seguro (CSV)', data=seg_export.to_csv(index=False, sep=';', decimal=',', float_format='%.2f').encode('utf-8-sig'), file_name=f'seguro_realizado_{seg_ano}{seg_sufixo}.csv', mime='text/csv', key='download_seg_consulta')
+                seg_resumo = seg_export[['Instituição', 'Base / Centro de Custo', seg_nomes[-1], 'Total acumulado']].rename(columns={seg_nomes[-1]: f'{seg_mes} (R$)'})
+                st.dataframe(seg_resumo.style.format({f'{seg_mes} (R$)': lambda v: fmt_br(v, True), 'Total acumulado': lambda v: fmt_br(v, True)}), hide_index=True, use_container_width=True)
+            st.download_button('Baixar consulta de seguro (CSV)', data=seg_export.to_csv(index=False, sep=';', decimal=',', float_format='%.2f').encode('utf-8-sig'), file_name=f'seguro_realizado_{seg_ano}_ate_{mes_num_atual:02d}.csv', mime='text/csv', key='download_seg_consulta')
 
         with tab_raiox:
             # Nomenclatura institucional
