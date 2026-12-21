@@ -2156,7 +2156,9 @@ else:
             orc_manut_aba = sum(ORCAMENTOS_MANUT_2026.get(inst, 0) for inst in inst_ativas) if ano_sel == 2026 else 0
             perc_manut_aba = (gasto_manut_acum_aba / orc_manut_aba * 100) if orc_manut_aba > 0 else 0
 
-            m1, m2, m3, m4 = st.columns(4)
+            custo_medio_frota = custo_m / qtd_frota_propria_motorizada if qtd_frota_propria_motorizada > 0 else None
+
+            m1, m2 = st.columns(2)
             with m1:
                 if custo_a > 0:
                     if trend_c > 0:
@@ -2179,10 +2181,6 @@ else:
 
                 draw_card("🔧 CUSTO NO MÊS", fmt_br(custo_m, True), texto_vs)
             with m2:
-                draw_card("🚙 VEÍCULOS ATENDIDOS", fmt_br(veiculos_manut_mes), "Com manutenção lançada no mês", is_lower_better=False)
-            with m3:
-                draw_card("📊 MÉDIA POR VEÍCULO", fmt_br(custo_medio_atendido, True), "Entre veículos atendidos no mês")
-            with m4:
                 if ano_sel == 2026 and orc_manut_aba > 0:
                     draw_card(
                         "🎯 ORÇAMENTO CONSUMIDO", f"{perc_manut_aba:.1f}%",
@@ -2192,6 +2190,17 @@ else:
                     )
                 else:
                     draw_card("🎯 ORÇAMENTO CONSUMIDO", "—", "Orçamento não cadastrado para o ano")
+
+            st.markdown('<div class="manut-block-spacer"></div>', unsafe_allow_html=True)
+            m3, m4 = st.columns(2)
+            with m3:
+                draw_card("📊 CUSTO MÉDIO POR VEÍCULO DA FROTA",
+                          fmt_br(custo_medio_frota, True) if custo_medio_frota is not None else "—",
+                          f"{fmt_br(qtd_frota_propria_motorizada)} veículos próprios cadastrados")
+            with m4:
+                draw_card("📊 CUSTO MÉDIO POR VEÍCULO ATENDIDO",
+                          fmt_br(custo_medio_atendido, True) if veiculos_manut_mes > 0 else "—",
+                          f"{fmt_br(veiculos_manut_mes)} veículos com manutenção no mês")
 
             st.markdown('<div class="manut-block-spacer"></div>', unsafe_allow_html=True)
             
