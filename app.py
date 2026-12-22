@@ -2915,7 +2915,7 @@ else:
             seg_nmeses = seg_mov['Mes_Num'].nunique()
             seg_media = seg_total / seg_nmeses if seg_nmeses else 0
 
-            seg_c1, seg_c2 = st.columns(2)
+            seg_c1, seg_c2 = st.columns(2, gap="small")
             with seg_c1:
                 draw_card('VALOR REALIZADO NO MÊS', fmt_br(seg_valor_mes, True), f'{seg_mes} / {seg_ano}')
             with seg_c2:
@@ -2941,7 +2941,9 @@ else:
                 )
             )
             if not seg_export.empty:
-                st.markdown('<div class="manut-subsection-title">Detalhamento por Base / Centro de Custo</div>', unsafe_allow_html=True)
+                # Mesmo espaçamento entre cards e subseções do Raio-X da Base.
+                st.markdown('<div class="final-download-gap"></div>', unsafe_allow_html=True)
+                st.markdown('<div class="rx-section-title" style="min-height:40px;">Detalhamento por Base / Centro de Custo</div>', unsafe_allow_html=True)
                 seg_resumo = seg_export[['Instituição', 'Base / Centro de Custo', seg_nomes[-1], 'Total acumulado']].rename(columns={seg_nomes[-1]: f'{seg_mes} (R$)'})
                 # Reutiliza o padrão visual das tabelas executivas do Raio-X da Base.
                 linhas_seg_html = []
@@ -2969,6 +2971,10 @@ else:
                     '</table></div></div>'
                 )
                 st.markdown(tabela_seg_html, unsafe_allow_html=True)
+
+                # Mesmo respiro entre a relação e a ação de download do Raio-X.
+                st.markdown('<div class="rx-download-spacer"></div>', unsafe_allow_html=True)
+
             st.download_button('Baixar consulta de seguro (CSV)', data=seg_export.to_csv(index=False, sep=';', decimal=',', float_format='%.2f').encode('utf-8-sig'), file_name=f'seguro_realizado_{seg_ano}_ate_{mes_num_atual:02d}.csv', mime='text/csv', key='download_seg_consulta')
 
         with tab_raiox:
