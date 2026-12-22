@@ -2896,14 +2896,8 @@ else:
             # Consulta de seguro realizado por unidade, vinculada aos filtros gerais.
             st.markdown('<div class="manut-divider"></div>', unsafe_allow_html=True)
             st.markdown('<div class="manut-section-title">Consulta de Seguro por Base / Centro de Custo</div>', unsafe_allow_html=True)
-            st.markdown('<div class="exec-section-subtitle">Valores realizados de seguro, sem rastreadores.</div>', unsafe_allow_html=True)
             seg_ano = ano_sel
             seg_mes = mes_sel
-            seg_inst = inst_sel
-            seg_base = cc_sel
-            seg_inst_label = 'Todas as instituições' if seg_inst == 'TODAS' else seg_inst
-            seg_base_label = 'Todas as unidades' if seg_base == 'TODOS' else seg_base
-            st.caption(f'{seg_inst_label} · {seg_base_label} · {seg_mes}/{seg_ano}')
 
             seg_meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
             seg_periodo = list(range(1, mes_num_atual + 1))
@@ -2929,7 +2923,6 @@ else:
 
             if seg_mov.empty:
                 st.info('Nenhum lançamento de seguro encontrado para esta seleção.')
-            st.caption('Meses sem lançamentos são apresentados com valor zero. A média considera apenas os meses com movimentação de seguro.')
 
             # Exportação do histórico e detalhamento pela mesma seleção principal.
             seg_export = seg_dados.groupby(['Instituição', '_unidade_seg', 'Mes_Num'])['Custo de seguro'].sum().unstack(fill_value=0).reindex(columns=seg_periodo, fill_value=0)
@@ -2937,11 +2930,45 @@ else:
             seg_export['Total acumulado'] = seg_export.sum(axis=1)
             seg_export = seg_export.reset_index().rename(columns={'_unidade_seg': 'Base / Centro de Custo'})
             seg_export.insert(0, 'Ano', seg_ano)
-            seg_export = seg_export.sort_values('Total acumulado', ascending=False)
+            # Ordem alfabética pelo nome exibido da unidade, sem alterar a grafia nem os agrupamentos.
+            seg_export = seg_export.sort_values(
+                ['Base / Centro de Custo', 'Instituição'],
+                key=lambda serie: serie.astype(str).map(
+                    lambda nome: ''.join(
+                        c for c in unicodedata.normalize('NFD', nome.casefold())
+                        if not unicodedata.combining(c)
+                    )
+                )
+            )
             if not seg_export.empty:
                 st.markdown('<div class="manut-subsection-title">Detalhamento por Base / Centro de Custo</div>', unsafe_allow_html=True)
                 seg_resumo = seg_export[['Instituição', 'Base / Centro de Custo', seg_nomes[-1], 'Total acumulado']].rename(columns={seg_nomes[-1]: f'{seg_mes} (R$)'})
-                st.dataframe(seg_resumo.style.format({f'{seg_mes} (R$)': lambda v: fmt_br(v, True), 'Total acumulado': lambda v: fmt_br(v, True)}), hide_index=True, use_container_width=True)
+                # Reutiliza o padrão visual das tabelas executivas do Raio-X da Base.
+                linhas_seg_html = []
+                for _, r in seg_resumo.iterrows():
+                    linhas_seg_html.append(
+                        "<tr>"
+                        f"<td class='rx-left'>{html.escape(str(r['Instituição']))}</td>"
+                        f"<td class='rx-left'>{html.escape(str(r['Base / Centro de Custo']))}</td>"
+                        f"<td class='rx-num'>{fmt_br(r[f'{seg_mes} (R$)'], True)}</td>"
+                        f"<td class='rx-num rx-total'>{fmt_br(r['Total acumulado'], True)}</td>"
+                        "</tr>"
+                    )
+
+                tabela_seg_html = (
+                    '<div class="rx-table-card">'
+                    '<div class="rx-table-scroll rx-detail-scroll">'
+                    '<table class="rx-table">'
+                    '<thead><tr>'
+                    '<th>Instituição</th>'
+                    '<th>Base / Centro de Custo</th>'
+                    f'<th style="text-align:right;">{html.escape(seg_mes)} (R$)</th>'
+                    '<th style="text-align:right;">Total acumulado</th>'
+                    '</tr></thead>'
+                    f'<tbody>{"".join(linhas_seg_html)}</tbody>'
+                    '</table></div></div>'
+                )
+                st.markdown(tabela_seg_html, unsafe_allow_html=True)
             st.download_button('Baixar consulta de seguro (CSV)', data=seg_export.to_csv(index=False, sep=';', decimal=',', float_format='%.2f').encode('utf-8-sig'), file_name=f'seguro_realizado_{seg_ano}_ate_{mes_num_atual:02d}.csv', mime='text/csv', key='download_seg_consulta')
 
         with tab_raiox:
