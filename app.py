@@ -639,6 +639,8 @@ st.markdown("""
     /* Acabamento visual — Frota, IPVA & Doc */
     .frota-subtitle{color:#607D8B !important;font-size:12.5px;font-weight:550;line-height:1.45;margin:-3px 0 16px 0;}
     .frota-section-gap{height:10px;}
+    .frota-relacao-heading .manut-section-title{margin:8px 0 6px 0;}
+    .frota-relacao-heading .frota-subtitle{margin:0 0 8px 0;}
     .frota-divider{border-top:1px solid #DCE4EC;margin:18px 0 18px 0;}
     .ipva-resumo{color:#455A64 !important;font-size:12.5px;font-weight:600;line-height:1.45;margin:5px 0 12px 0;}
 
@@ -650,14 +652,24 @@ st.markdown("""
         overflow:hidden;
         box-shadow:0 3px 10px rgba(26,35,126,.04);
     }
-    .frota-table-scroll{max-height:560px;overflow-y:auto;}
-    .frota-table-header, .frota-table-row{
+    .frota-table-scroll{max-height:600px;overflow:auto;}
+    /* Grade única: cabeçalho, categorias e registros usam exatamente as mesmas colunas. */
+    .frota-table-header, .frota-table-row, .frota-table-category{
         display:grid;
-        grid-template-columns:1.05fr .66fr .82fr 1.75fr 1.08fr .70fr;
+        grid-template-columns:minmax(0,1.30fr) minmax(0,.72fr) minmax(0,1.50fr) minmax(0,1.55fr) minmax(0,1.28fr) minmax(0,.75fr);
         align-items:center;
-        gap:10px;
+        column-gap:10px;
         padding:9px 12px;
+        min-width:960px;
+        min-height:41px;
+        box-sizing:border-box;
+        line-height:1.35;
     }
+    .frota-table-header > div, .frota-table-row > div, .frota-table-category > div{
+        min-width:0;
+        overflow-wrap:anywhere;
+    }
+    .frota-table-header > div:last-child{text-align:center;}
     .frota-table-header{
         background:#1A237E;
         color:#FFFFFF !important;
@@ -684,16 +696,11 @@ st.markdown("""
     .frota-table-motorista{color:#263238 !important;font-size:13px;font-weight:650;}
     .frota-table-ano{color:#14206F !important;font-size:13px;font-weight:800;text-align:center;}
     .frota-table-category{
-        display:grid;
-        grid-template-columns:1.05fr .66fr .82fr 1.75fr 1.08fr .70fr;
-        align-items:center;
-        gap:10px;
-        padding:8px 12px;
         background:#F2F5FA;
         border-top:1px solid #DCE4EC;
         border-bottom:1px solid #DCE4EC;
     }
-    .frota-table-category:first-child{border-top:none;}
+    .frota-table-header + .frota-table-category{border-top:none;}
     .frota-table-category-name{color:#14206F !important;font-size:13px;font-weight:850;text-transform:uppercase;letter-spacing:.25px;}
     .frota-table-category-inst{color:#607D8B !important;font-size:12.5px;font-weight:800;}
 
@@ -4186,8 +4193,13 @@ else:
 
         with tab_frota:
             # ================= RELAÇÃO DA FROTA =================
-            st.markdown(f'<div class="manut-section-title">📋 Relação da Frota | {ano_sel}</div>', unsafe_allow_html=True)
-            st.markdown('<div class="frota-subtitle">Lista atualizada da frota vinculada às bases, segmentada por categoria em uma única relação.</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="frota-relacao-heading">'
+                f'<div class="manut-section-title">📋 Relação da Frota | {ano_sel}</div>'
+                '<div class="frota-subtitle">Lista atualizada da frota vinculada às bases, segmentada por categoria em uma única relação.</div>'
+                '</div>',
+                unsafe_allow_html=True
+            )
             
             # Usa o mesmo cadastro e o mesmo vínculo por unidade da Visão Geral.
             # A relação completa continua incluindo reboques, alugados e terceirizados.
@@ -4220,7 +4232,7 @@ else:
                 # Na relação da frota, terceirizados não compõem a frota própria.
                 total_proprios = total_frota - total_alugados - total_reboques - total_terceirizados
 
-                fc1, fc2, fc3 = st.columns(3)
+                fc1, fc2, fc3 = st.columns(3, gap="small")
                 with fc1:
                     draw_card("🚘 TOTAL DA FROTA", fmt_br(total_frota), f"Registros ativos no cadastro · {fmt_br(total_reboques)} reboques · {fmt_br(total_terceirizados)} terceirizados", is_lower_better=False)
                 with fc2:
@@ -4286,7 +4298,7 @@ else:
                     mime="text/csv",
                     key="btn_download_relacao"
                 )
-                st.markdown('<div class="final-download-gap"></div>', unsafe_allow_html=True)
+                st.markdown('<div class="frota-section-gap"></div>', unsafe_allow_html=True)
 
                 # Tabela visual padronizada no mesmo DNA das abas executivas
                 linhas_frota_html = []
@@ -4302,20 +4314,20 @@ else:
                         categoria_txt = placa_txt.replace('🔸', '').strip()
                         linhas_frota_html.append(
                             '<div class="frota-table-category">'
-                            f'<div class="frota-table-category-name">◆ {categoria_txt}</div>'
-                            f'<div class="frota-table-category-inst">{inst_txt}</div>'
+                            f'<div class="frota-table-category-name">◆ {html.escape(categoria_txt)}</div>'
+                            f'<div class="frota-table-category-inst">{html.escape(inst_txt)}</div>'
                             '<div></div><div></div><div></div><div></div>'
                             '</div>'
                         )
                     else:
                         linhas_frota_html.append(
                             '<div class="frota-table-row">'
-                            f'<div class="frota-table-placa">{placa_txt}</div>'
-                            f'<div class="frota-table-inst">{inst_txt}</div>'
-                            f'<div class="frota-table-base">{base_txt}</div>'
-                            f'<div class="frota-table-modelo">{modelo_txt}</div>'
-                            f'<div class="frota-table-motorista">{motorista_txt}</div>'
-                            f'<div class="frota-table-ano">{ano_veic_txt}</div>'
+                            f'<div class="frota-table-placa">{html.escape(placa_txt)}</div>'
+                            f'<div class="frota-table-inst">{html.escape(inst_txt)}</div>'
+                            f'<div class="frota-table-base">{html.escape(base_txt)}</div>'
+                            f'<div class="frota-table-modelo">{html.escape(modelo_txt)}</div>'
+                            f'<div class="frota-table-motorista">{html.escape(motorista_txt)}</div>'
+                            f'<div class="frota-table-ano">{html.escape(ano_veic_txt)}</div>'
                             '</div>'
                         )
 
@@ -4332,9 +4344,10 @@ else:
 
                 st.markdown(
                     '<div class="frota-table-list">'
+                    + '<div class="frota-table-scroll">'
                     + cabecalho_frota
-                    + '<div class="frota-table-scroll">' + ''.join(linhas_frota_html) + '</div>'
-                    + '</div>',
+                    + ''.join(linhas_frota_html)
+                    + '</div></div>',
                     unsafe_allow_html=True
                 )
             else:
