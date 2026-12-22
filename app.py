@@ -3697,37 +3697,6 @@ else:
                               f"Janeiro a {mes_sel}/{ano_sel}", is_lower_better=False)
 
             st.markdown('<div class="final-download-gap"></div>', unsafe_allow_html=True)
-            titulo_km = "AMES x IAV" if len(km_instituicoes) > 1 else km_instituicoes[0]
-            st.markdown(f'<div class="rx-section-title">Evolução Mensal da Quilometragem | {titulo_km}</div>', unsafe_allow_html=True)
-
-            if km_mensal.notna().any().any():
-                fig_km_mensal = go.Figure()
-                cores_km = {"AMES": "#1A237E", "IAV": "#42A5F5"}
-                meses_eixo_km = [km_meses_curto[i] for i in km_mensal.index]
-                for inst_km in km_instituicoes:
-                    valores_km = km_mensal[inst_km]
-                    fig_km_mensal.add_trace(go.Bar(
-                        name=inst_km, x=meses_eixo_km, y=valores_km.tolist(),
-                        marker_color=cores_km.get(inst_km, "#0288D1"),
-                        width=0.29, offsetgroup=inst_km,
-                        customdata=[fmt_km(v, True) for v in valores_km],
-                        hovertemplate="<b>%{x}</b><br>" + inst_km + ": %{customdata}<extra></extra>"
-                    ))
-                fig_km_mensal.update_layout(
-                    barmode="group", bargap=0.35, height=390, separators=",.",
-                    paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                    margin=dict(l=12, r=20, t=32, b=12),
-                    font=dict(family="Arial, sans-serif", size=13, color="#455A64"),
-                    xaxis=dict(title="", categoryorder="array", categoryarray=meses_eixo_km),
-                    yaxis=dict(title="Quilometragem (km)", showgrid=True, gridcolor="#E0E0E0", tickformat=",.0f", rangemode="tozero"),
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=""),
-                    showlegend=len(km_instituicoes) > 1
-                )
-                st.plotly_chart(fig_km_mensal, use_container_width=True, config={"displayModeBar": False})
-            else:
-                st.info("Nenhuma quilometragem informada para os filtros e o período selecionados.")
-
-            st.markdown('<div class="final-download-gap"></div>', unsafe_allow_html=True)
             st.markdown('<div class="rx-section-title">Histórico Mensal de Quilometragem (km)</div>', unsafe_allow_html=True)
 
             km_historico = km_mensal.copy()
