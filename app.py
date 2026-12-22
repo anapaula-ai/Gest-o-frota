@@ -1620,10 +1620,19 @@ else:
             custo_total_global = df_fin_exec["Custo_Total"].sum()
             km_total_global = df_fin_exec["Quilometragem"].sum()
             qtd_frota = df_frota_atual["Frota_ID"].nunique() if not df_frota_atual.empty else 0
-            # Indicador compartilhado: exclui reboques e alugados sem alterar a relação completa.
-            qtd_frota_propria_motorizada = (
+            # Classificação patrimonial compartilhada; não é utilizada para excluir custos.
+            placas_terceirizadas = {"NSQ5D23", "RVF9D48", "OZI8D59"}
+
+            def eh_terceirizado(placa):
+                texto = str(placa).strip().upper()
+                placa_fisica = re.search(r"([A-Z]{3})\s*-?\s*([0-9][A-Z0-9][0-9]{2})$", texto)
+                return bool(placa_fisica and "".join(placa_fisica.groups()) in placas_terceirizadas)
+
+            # Indicador operacional: inclui próprios e terceirizados; exclui reboques e alugados.
+            qtd_frota_operacional_motorizada = (
                 df_frota_atual.loc[
-                    ~df_frota_atual["Frota_ID"].str.contains(r"REBOQUE|ALUGAD", case=False, na=False),
+                    (~df_frota_atual["Frota_ID"].str.contains(r"REBOQUE|ALUGAD", case=False, na=False))
+                    | df_frota_atual["Frota_ID"].map(eh_terceirizado),
                     "Frota_ID"
                 ].nunique() if not df_frota_atual.empty else 0
             )
@@ -1755,7 +1764,7 @@ else:
             with f1:
                 draw_card(
                     "🚙 ATIVOS CADASTRADOS",
-                    fmt_br(qtd_frota_propria_motorizada),
+                    fmt_br(qtd_frota_operacional_motorizada),
                     "Ativos cadastrados, exceto reboques e alugados",
                     is_lower_better=False
                 )
@@ -2186,7 +2195,7 @@ else:
             orc_manut_aba = sum(ORCAMENTOS_MANUT_2026.get(inst, 0) for inst in inst_ativas) if ano_sel == 2026 else 0
             perc_manut_aba = (gasto_manut_acum_aba / orc_manut_aba * 100) if orc_manut_aba > 0 else 0
 
-            custo_medio_frota = custo_m / qtd_frota_propria_motorizada if qtd_frota_propria_motorizada > 0 else None
+            custo_medio_frota = custo_m / qtd_frota_operacional_motorizada if qtd_frota_operacional_motorizada > 0 else None
 
             m1, m2 = st.columns(2)
             with m1:
@@ -2226,7 +2235,7 @@ else:
             with m3:
                 draw_card("📊 CUSTO MÉDIO POR VEÍCULO DA FROTA",
                           fmt_br(custo_medio_frota, True) if custo_medio_frota is not None else "—",
-                          f"{fmt_br(qtd_frota_propria_motorizada)} veículos próprios cadastrados")
+                          f"{fmt_br(qtd_frota_operacional_motorizada)} veículos cadastrados (próprios e terceirizados)")
             with m4:
                 draw_card("📊 CUSTO MÉDIO POR VEÍCULO ATENDIDO",
                           fmt_br(custo_medio_atendido, True) if veiculos_manut_mes > 0 else "—",
@@ -4181,13 +4190,15 @@ else:
             st.markdown('<div class="frota-subtitle">Lista atualizada da frota vinculada às bases, segmentada por categoria em uma única relação.</div>', unsafe_allow_html=True)
             
             # Usa o mesmo cadastro e o mesmo vínculo por unidade da Visão Geral.
-            # A relação completa continua incluindo reboques e veículos alugados.
+            # A relação completa continua incluindo reboques, alugados e terceirizados.
             df_frota_unica = df_frota_atual.copy()
             
             if not df_frota_unica.empty:
                 
                 def classificar_frota(placa):
-                    texto = str(placa).upper()
+                    texto = str(placa).strip().upper()
+                    if eh_terceirizado(placa):
+                        return 'Terceirizados'
                     if 'ALUGAD' in texto: return 'Alugados'
                     elif 'MOTO' in texto: return 'Moto'
                     elif 'TRICICLO' in texto: return 'Triciclo'
@@ -4204,21 +4215,22 @@ else:
                 # Indicadores rápidos da composição da frota
                 total_frota = len(df_frota_unica)
                 total_alugados = (df_frota_unica['Categoria'] == 'Alugados').sum()
-                # Mesmo indicador utilizado em Ativos Cadastrados e na média da manutenção.
-                total_proprios = qtd_frota_propria_motorizada
-                total_reboques = total_frota - total_alugados - total_proprios
+                total_terceirizados = (df_frota_unica['Categoria'] == 'Terceirizados').sum()
+                total_reboques = (df_frota_unica['Categoria'] == 'Reboque').sum()
+                # Na relação da frota, terceirizados não compõem a frota própria.
+                total_proprios = total_frota - total_alugados - total_reboques - total_terceirizados
 
                 fc1, fc2, fc3 = st.columns(3)
                 with fc1:
-                    draw_card("🚘 TOTAL DA FROTA", fmt_br(total_frota), f"Registros ativos no cadastro · {fmt_br(total_reboques)} reboques", is_lower_better=False)
+                    draw_card("🚘 TOTAL DA FROTA", fmt_br(total_frota), f"Registros ativos no cadastro · {fmt_br(total_reboques)} reboques · {fmt_br(total_terceirizados)} terceirizados", is_lower_better=False)
                 with fc2:
-                    draw_card("🔑 FROTA PRÓPRIA", fmt_br(total_proprios), "Ativos cadastrados, exceto reboques e alugados", is_lower_better=False)
+                    draw_card("🔑 FROTA PRÓPRIA", fmt_br(total_proprios), "Ativos cadastrados, exceto reboques, alugados e terceirizados", is_lower_better=False)
                 with fc3:
                     draw_card("🚙 ALUGADOS", fmt_br(total_alugados), "Veículos locados", is_lower_better=False)
 
                 st.markdown('<div class="frota-section-gap"></div>', unsafe_allow_html=True)
 
-                ordem_cat = {"Veículos Próprios": 1, "Alugados": 2, "Moto": 3, "Triciclo": 4, "Reboque": 5, "Sprinter": 6, "Kombi": 7, "Ônibus/Micro": 8}
+                ordem_cat = {"Veículos Próprios": 1, "Alugados": 2, "Terceirizados": 3, "Moto": 4, "Triciclo": 5, "Reboque": 6, "Sprinter": 7, "Kombi": 8, "Ônibus/Micro": 9}
                 df_frota_unica['Ordem_Cat'] = df_frota_unica['Categoria'].map(lambda x: ordem_cat.get(x, 99))
                 
                 df_frota_unica = df_frota_unica.sort_values(['Instituição', 'Ordem_Cat', col_cc, 'Placa'])
