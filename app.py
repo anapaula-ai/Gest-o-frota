@@ -457,9 +457,11 @@ st.markdown("""
     }
     .inst-grid{
         display:grid;
-        grid-template-columns:repeat(6,minmax(0,1fr));
+        grid-template-columns:repeat(12,minmax(0,1fr));
         gap:10px;
     }
+    .inst-grid > .inst-item{grid-column:span 3;}
+    .inst-grid > .inst-item:nth-child(n+5){grid-column:span 4;}
     .inst-item{
         background:#FAFCFF;
         border:1px solid #EEF2F6;
@@ -520,8 +522,11 @@ st.markdown("""
         font-weight:650;
         margin-top:6px;
     }
-    @media(max-width:1100px){
-        .inst-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+    @media(max-width:760px){
+        .inst-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+        .inst-grid > .inst-item,.inst-grid > .inst-item:nth-child(n+5){grid-column:span 1;}
+        .inst-grid > .inst-item:last-child{grid-column:1/-1;}
+        .inst-val{white-space:normal;overflow-wrap:anywhere;}
     }
     .exec-list{background:#fff;border:1px solid #DCE4EC;border-radius:12px;overflow:hidden;box-shadow:0 3px 10px rgba(26,35,126,.04)}
     .exec-row{display:grid;grid-template-columns:minmax(170px,2.1fr) .72fr 1fr 1.15fr .9fr;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #EEF2F6}
@@ -1359,6 +1364,12 @@ else:
             
             df['Ano'] = pd.to_datetime(df['Mês Referência'], errors='coerce').dt.year.fillna(2026).astype(int)
             
+            km_bruto = df['Quilometragem'].astype(str).str.strip()
+            df['_KM_Informado'] = (
+                df['Quilometragem'].notna() & km_bruto.str.fullmatch(
+                    r"[+-]?[0-9]+(?:[.,][0-9]+)*", na=False
+                )
+            )
             df['Quilometragem'] = to_float(df['Quilometragem'])
             df['Custo de manutenção'] = to_float(df['Custo de manutenção'])
             df['Custo de seguro'] = to_float(df.get('Custo de seguro', 0))
@@ -1534,6 +1545,40 @@ else:
         df_comb_acum = df_apenas_comb[df_apenas_comb["Mes_Num"] <= mes_num_atual]
         df_comb_anterior = df_apenas_comb[df_apenas_comb["Mes_Num"] == mes_num_atual - 1]
 
+        # Quilometragem gerencial: fonte única dos cards, comparativo, histórico e mapa.
+        # Considera KM efetivamente rodado nas placas físicas; não cruza com o cadastro
+        # patrimonial e não exige custo de manutenção.
+        def preparar_quilometragem(base, mes_limite, instituicao):
+            meses = list(range(1, int(mes_limite) + 1))
+            instituicoes = ["AMES", "IAV"] if instituicao == "TODAS" else [instituicao]
+            placas = base["Placa"].astype(str).str.strip().str.upper().str.replace("-", "", regex=False)
+            inst_normalizada = base["Instituição"].astype(str).str.strip().str.upper()
+            mask = (
+                placas.str.fullmatch(r"[A-Z]{3}[0-9][A-Z0-9][0-9]{2}", na=False)
+                & base["Mes_Num"].isin(meses)
+                & inst_normalizada.isin(instituicoes)
+            )
+            dados = base.loc[mask].copy()
+            dados["Placa"] = placas.loc[mask]
+            dados["Instituição"] = inst_normalizada.loc[mask]
+            informados = dados.get("_KM_Informado", dados["Quilometragem"].notna())
+            dados["KM_Registrado"] = pd.to_numeric(dados["Quilometragem"], errors="coerce").where(informados)
+            mensal = (
+                dados.groupby(["Mes_Num", "Instituição"])["KM_Registrado"]
+                .sum(min_count=1).unstack("Instituição")
+                .reindex(index=meses, columns=instituicoes)
+            )
+            return dados, mensal
+
+        df_km_periodo, km_mensal = preparar_quilometragem(df_base_completa, mes_num_atual, inst_sel)
+        km_acumulado_inst = km_mensal.sum(axis=0, min_count=1)
+        km_meses_nome = {1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril", 5: "Maio", 6: "Junho",
+                         7: "Julho", 8: "Agosto", 9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro"}
+        km_meses_curto = {i: nome[:3].capitalize() for i, nome in km_meses_nome.items()}
+
+        def fmt_km(valor, unidade=False):
+            return (fmt_br(valor) + (" km" if unidade else "")) if pd.notna(valor) else "—"
+
         # ==========================================================
         # CONJUNTO DE ABAS - OTIMIZADO PARA 8 OPÇÕES
         # ==========================================================
@@ -1543,7 +1588,7 @@ else:
             "⛽ Combustível", 
             "🛡️ Seguro/Rastreadores", 
             "📍 Raio-X da Base", 
-            "🛣️ Desempenho da Frota", 
+            "🛣️ Gestão de Quilometragem", 
             "📋 Frota, IPVA & Doc", 
             "📑 Detalhamento"
         ])
@@ -1808,8 +1853,8 @@ else:
                     ].copy()
 
                     custo_inst = df_inst_fin["Custo_Total"].sum()
-                    km_inst = df_inst_fin["Quilometragem"].sum()
-                    cpk_inst = custo_inst / km_inst if km_inst > 0 else 0
+                    km_inst_mes = km_mensal.loc[mes_num_atual, inst_comp]
+                    km_inst_acum = km_acumulado_inst.loc[inst_comp]
 
                     orc_inst = (
                         ORCAMENTOS_MANUT_2026.get(inst_comp, 0)
@@ -1839,7 +1884,8 @@ else:
                                 <div class="inst-item"><div class="inst-lbl">Execução</div><div class="inst-val">{exec_inst:.1f}%</div></div>
                                 <div class="inst-item"><div class="inst-lbl">Saldo</div><div class="inst-val">{fmt_br(saldo_inst, True)}</div></div>
                                 <div class="inst-item"><div class="inst-lbl">Custo médio / veículo</div><div class="inst-val">{fmt_br(custo_medio_inst, True) if qtd_inst > 0 else "—"}</div></div>
-                                <div class="inst-item"><div class="inst-lbl">CPK</div><div class="inst-val">{fmt_br(cpk_inst, True)}/km</div></div>
+                                <div class="inst-item"><div class="inst-lbl">KM no mês</div><div class="inst-val">{fmt_km(km_inst_mes, True)}</div></div>
+                                <div class="inst-item"><div class="inst-lbl">KM acumulado no ano</div><div class="inst-val">{fmt_km(km_inst_acum, True)}</div></div>
                             </div>
                             <div class="inst-progress-wrap">
                                 <div class="inst-progress-head">
@@ -3621,575 +3667,623 @@ else:
                 )
 
         with tab_km:
-            # ================= SAÚDE DA FROTA =================
-            st.markdown('<div class="manut-section-title">🩺 Saúde da Frota</div>', unsafe_allow_html=True)
-            st.markdown('<div class="km-section-subtitle">Leitura gerencial que usa a Relação da Frota como composição oficial e avalia idade, KM rodado, custo de manutenção por km e recorrência de manutenção.</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="manut-section-title">🛣️ Gestão de Quilometragem | {ano_sel}</div>', unsafe_allow_html=True)
 
-            # A Relação da Frota define quais veículos existem na seleção.
-            # Os dados financeiros/KM continuam sendo buscados nos lançamentos
-            # reais e associados à placa física quando ela estiver disponível
-            # no identificador digital da Relação da Frota.
-            df_relacao_saude = df_frota_atual.copy() if not df_frota_atual.empty else pd.DataFrame()
-
-            if not df_relacao_saude.empty:
-                df_relacao_saude["Frota_ID"] = df_relacao_saude["Frota_ID"].astype(str).str.strip().str.upper()
-                df_relacao_saude["Placa_Fisica_Normalizada"] = (
-                    df_relacao_saude["Placa_Fisica"]
-                    .astype(str)
-                    .str.upper()
-                    .str.replace(r"[^A-Z0-9]", "", regex=True)
-                )
-                df_relacao_saude.loc[
-                    df_relacao_saude["Placa_Fisica"].isna(), "Placa_Fisica_Normalizada"
-                ] = ""
-
-                # Lançamentos reais: exclui somente os registros cadastrais digitais.
-                mask_cadastro_saude = df_base_completa["Placa"].astype(str).str.contains(
-                    cadastro_pattern, case=False, na=False, regex=True
-                )
-                df_lanc_saude = df_base_completa[~mask_cadastro_saude].copy()
-
-                # ADICIONADO: Garante que os custos e KM da Saúde da Frota respeitem o mês selecionado
-                df_lanc_saude = df_lanc_saude[df_lanc_saude["Mes_Num"] <= mes_num_atual].copy()
-
-                df_lanc_saude["Placa_Normalizada"] = (
-                    df_lanc_saude["Placa"]
-                    .astype(str)
-                    .str.upper()
-                    .str.replace(r"[^A-Z0-9]", "", regex=True)
-                )
-
-                if not df_lanc_saude.empty:
-                    agg_lanc_saude = df_lanc_saude.groupby("Placa_Normalizada", as_index=False).agg({
-                        "Quilometragem": "sum",
-                        "Custo de manutenção": "sum",
-                        "Custo Combustível": "sum",
-                    })
-
-                    df_manut_rec = df_lanc_saude[
-                        df_lanc_saude["Custo de manutenção"].fillna(0) > 0
-                    ].copy()
-                    meses_manut = (
-                        df_manut_rec.dropna(subset=["Mes_Num"])
-                        .groupby("Placa_Normalizada")["Mes_Num"]
-                        .nunique()
-                        .to_dict()
+            # Cards: mês em destaque; acumulado na linha de apoio.
+            km_instituicoes = list(km_mensal.columns)
+            if len(km_instituicoes) > 1:
+                kc1, kc2, kc3 = st.columns(3, gap="small")
+                for inst_km, coluna_km in zip(km_instituicoes, [kc1, kc2]):
+                    with coluna_km:
+                        draw_card(
+                            f"KM NO MÊS | {inst_km}", fmt_km(km_mensal.loc[mes_num_atual, inst_km], True),
+                            f"Acumulado até {mes_sel}: <b>{fmt_km(km_acumulado_inst.loc[inst_km], True)}</b>",
+                            is_lower_better=False
+                        )
+                with kc3:
+                    draw_card(
+                        "KM NO MÊS | TOTAL", fmt_km(km_mensal.loc[mes_num_atual].sum(min_count=1), True),
+                        f"Acumulado até {mes_sel}: <b>{fmt_km(km_acumulado_inst.sum(min_count=1), True)}</b>",
+                        is_lower_better=False
                     )
-                else:
-                    agg_lanc_saude = pd.DataFrame(columns=[
-                        "Placa_Normalizada", "Quilometragem", "Custo de manutenção", "Custo Combustível"
-                    ])
-                    meses_manut = {}
-
-                # Cada linha abaixo corresponde a uma unidade da Relação da Frota.
-                agg_saude = df_relacao_saude[[
-                    "Frota_ID", "Placa", col_cc, "Ano veículo", "Placa_Fisica_Normalizada"
-                ]].copy()
-                agg_saude = agg_saude.merge(
-                    agg_lanc_saude,
-                    left_on="Placa_Fisica_Normalizada",
-                    right_on="Placa_Normalizada",
-                    how="left"
-                )
-                agg_saude.drop(columns=["Placa_Normalizada"], inplace=True, errors="ignore")
-
-                for col in ["Quilometragem", "Custo de manutenção", "Custo Combustível"]:
-                    agg_saude[col] = pd.to_numeric(agg_saude[col], errors="coerce").fillna(0)
-
-                agg_saude["Ano_Veiculo"] = pd.to_numeric(agg_saude["Ano veículo"], errors="coerce")
-                agg_saude.loc[
-                    ~agg_saude["Ano_Veiculo"].between(1950, 2100, inclusive="both"),
-                    "Ano_Veiculo"
-                ] = np.nan
-                agg_saude["Idade"] = ano_sel - agg_saude["Ano_Veiculo"]
-                agg_saude.loc[(agg_saude["Idade"] < 0) | (agg_saude["Idade"] > 40), "Idade"] = np.nan
-
-                agg_saude["Custo_KM"] = np.where(
-                    agg_saude["Quilometragem"] > 0,
-                    agg_saude["Custo de manutenção"] / agg_saude["Quilometragem"],
-                    0
-                )
-                agg_saude["Meses_Manut"] = agg_saude["Placa_Fisica_Normalizada"].map(meses_manut).fillna(0)
-                agg_saude["Tem_Dados_Operacionais"] = (
-                    (agg_saude["Quilometragem"] > 0) |
-                    (agg_saude["Custo de manutenção"] > 0)
-                )
-
-                def _q_saude(series, q):
-                    serie_ok = pd.to_numeric(series, errors="coerce").replace([np.inf, -np.inf], np.nan).dropna()
-                    return float(serie_ok.quantile(q)) if not serie_ok.empty else 0.0
-
-                # O KM rodado permanece como contexto de utilização, não como penalização.
-                cpk_q75 = _q_saude(agg_saude.loc[agg_saude["Custo_KM"] > 0, "Custo_KM"], .75)
-                idade_q75 = _q_saude(agg_saude["Idade"], .75)
-                rec_q75 = _q_saude(agg_saude["Meses_Manut"], .75)
-
-                def classificar_saude(row):
-                    # Veículos que estão na Relação, mas não possuem lançamento
-                    # operacional associado, não devem ser chamados de "Adequado".
-                    if not row["Tem_Dados_Operacionais"]:
-                        return "Sem dados", "nodata", "sem dados de KM/manutenção associados ao veículo"
-
-                    score = 0
-                    sinais = []
-                    if cpk_q75 > 0 and row["Custo_KM"] >= cpk_q75:
-                        score += 2
-                        sinais.append("custo/km elevado")
-                    if rec_q75 > 0 and row["Meses_Manut"] >= rec_q75 and row["Meses_Manut"] >= 2:
-                        score += 2
-                        sinais.append("manutenção recorrente")
-                    if pd.notna(row["Idade"]) and idade_q75 > 0 and row["Idade"] >= idade_q75:
-                        score += 1
-                        sinais.append("idade elevada")
-
-                    if score >= 4:
-                        return "Acompanhamento prioritário", "priority", ", ".join(sinais[:3])
-                    if score >= 2:
-                        return "Atenção", "warning", ", ".join(sinais[:3])
-                    return "Adequado", "ok", ", ".join(sinais[:2]) if sinais else "indicadores dentro do padrão"
-
-                classif = agg_saude.apply(classificar_saude, axis=1, result_type="expand")
-                classif.columns = ["Saude", "Classe_Saude", "Sinais_Saude"]
-                agg_saude = pd.concat([agg_saude, classif], axis=1)
-
-                qtd_ok = int((agg_saude["Classe_Saude"] == "ok").sum())
-                qtd_at = int((agg_saude["Classe_Saude"] == "warning").sum())
-                qtd_pr = int((agg_saude["Classe_Saude"] == "priority").sum())
-                qtd_nd = int((agg_saude["Classe_Saude"] == "nodata").sum())
-                st.markdown(
-                    f'<div class="health-summary">'
-                    f'<div class="health-card ok"><div class="health-label">Adequado</div><div class="health-value">{qtd_ok}</div><div class="health-note">Indicadores dentro do padrão da frota filtrada</div></div>'
-                    f'<div class="health-card warning"><div class="health-label">Atenção</div><div class="health-value">{qtd_at}</div><div class="health-note">Alguns indicadores merecem acompanhamento</div></div>'
-                    f'<div class="health-card priority"><div class="health-label">Acompanhamento prioritário</div><div class="health-value">{qtd_pr}</div><div class="health-note">Combinação de sinais que merece análise da Logística</div></div>'
-                    f'</div>', unsafe_allow_html=True
-                )
-                if qtd_nd > 0:
-                    st.caption(f"{qtd_nd} veículo(s) da Relação da Frota sem dados de KM/manutenção associados e, por isso, não foram classificados como Adequado/Atenção.")
-
-                status_saude = st.radio(
-                    "Visualizar veículos:",
-                    ["Todos", "🟢 Adequado", "🟡 Atenção", "🔴 Acompanhamento prioritário", "⚪ Sem dados"],
-                    horizontal=True,
-                    key="filtro_status_saude"
-                )
-                mapa_status = {
-                    "🟢 Adequado": "Adequado",
-                    "🟡 Atenção": "Atenção",
-                    "🔴 Acompanhamento prioritário": "Acompanhamento prioritário",
-                    "⚪ Sem dados": "Sem dados"
-                }
-                df_saude_view = agg_saude.copy()
-                if status_saude != "Todos":
-                    df_saude_view = df_saude_view[df_saude_view["Saude"] == mapa_status[status_saude]].copy()
-
-                ordem_saude = {"priority": 0, "warning": 1, "ok": 2, "nodata": 3}
-                df_saude_view["_ord"] = df_saude_view["Classe_Saude"].map(ordem_saude)
-                df_saude_view = df_saude_view.sort_values(
-                    ["_ord", "Custo de manutenção", "Quilometragem"],
-                    ascending=[True, False, False]
-                )
-
-                linhas_saude = []
-                for _, r in df_saude_view.iterrows():
-                    idade_txt = "—" if pd.isna(r["Idade"]) else f"{int(r['Idade'])} anos"
-                    unidade_txt = html.escape(str(r[col_cc])) if pd.notna(r[col_cc]) else "—"
-                    sinais_txt = html.escape(str(r["Sinais_Saude"]))
-                    linhas_saude.append(
-                        '<div class="health-row">'
-                        f'<div class="health-plate">{html.escape(str(r["Frota_ID"]))}</div>'
-                        f'<div class="health-unit">{unidade_txt}</div>'
-                        f'<div class="health-num">{fmt_br(r["Quilometragem"])} km</div>'
-                        f'<div class="health-num">{idade_txt}</div>'
-                        f'<div class="health-num">{fmt_br(r["Custo de manutenção"], True)}</div>'
-                        f'<div class="health-num health-cpk-col">R$ {r["Custo_KM"]:.2f}/km</div>'
-                        f'<div class="health-num">{int(r["Meses_Manut"])} meses</div>'
-                        f'<div class="health-status {r["Classe_Saude"]}" title="{sinais_txt}">{r["Saude"]}</div>'
-                        '</div>'
-                    )
-
-                if linhas_saude:
-                    st.markdown(
-                        '<div class="health-list"><div class="health-scroll">'
-                        '<div class="health-header"><div>Veículo</div><div>Unidade</div><div style="text-align:right">KM Rodado/2026</div><div style="text-align:right">Idade</div><div style="text-align:right">Manutenção</div><div style="text-align:right">Custo/KM</div><div style="text-align:right">Recorrência</div><div style="text-align:right">Saúde</div></div>'
-                        + ''.join(linhas_saude) + '</div></div>', unsafe_allow_html=True
-                    )
-                    st.caption(f"{len(df_saude_view)} veículo(s) exibido(s) · Passe o mouse sobre o status para ver os principais sinais considerados.")
-                else:
-                    st.info("Nenhum veículo encontrado nesta classificação para os filtros selecionados.")
             else:
-                st.info("Não há veículos na Relação da Frota para calcular a Saúde da Frota com os filtros selecionados.")
+                inst_km = km_instituicoes[0]
+                kc1, kc2 = st.columns(2, gap="small")
+                with kc1:
+                    draw_card(f"KM NO MÊS | {inst_km}", fmt_km(km_mensal.loc[mes_num_atual, inst_km], True),
+                              f"{mes_sel}/{ano_sel}", is_lower_better=False)
+                with kc2:
+                    draw_card(f"KM ACUMULADO | {inst_km}", fmt_km(km_acumulado_inst.loc[inst_km], True),
+                              f"Janeiro a {mes_sel}/{ano_sel}", is_lower_better=False)
+
+            st.markdown('<div class="final-download-gap"></div>', unsafe_allow_html=True)
+            titulo_km = "AMES x IAV" if len(km_instituicoes) > 1 else km_instituicoes[0]
+            st.markdown(f'<div class="rx-section-title">Evolução Mensal da Quilometragem | {titulo_km}</div>', unsafe_allow_html=True)
+
+            if km_mensal.notna().any().any():
+                fig_km_mensal = go.Figure()
+                cores_km = {"AMES": "#1A237E", "IAV": "#42A5F5"}
+                meses_eixo_km = [km_meses_curto[i] for i in km_mensal.index]
+                for inst_km in km_instituicoes:
+                    valores_km = km_mensal[inst_km]
+                    fig_km_mensal.add_trace(go.Bar(
+                        name=inst_km, x=meses_eixo_km, y=valores_km.tolist(),
+                        marker_color=cores_km.get(inst_km, "#0288D1"),
+                        width=0.29, offsetgroup=inst_km,
+                        customdata=[fmt_km(v, True) for v in valores_km],
+                        hovertemplate="<b>%{x}</b><br>" + inst_km + ": %{customdata}<extra></extra>"
+                    ))
+                fig_km_mensal.update_layout(
+                    barmode="group", bargap=0.35, height=390, separators=",.",
+                    paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                    margin=dict(l=12, r=20, t=32, b=12),
+                    font=dict(family="Arial, sans-serif", size=13, color="#455A64"),
+                    xaxis=dict(title="", categoryorder="array", categoryarray=meses_eixo_km),
+                    yaxis=dict(title="Quilometragem (km)", showgrid=True, gridcolor="#E0E0E0", tickformat=",.0f", rangemode="tozero"),
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title=""),
+                    showlegend=len(km_instituicoes) > 1
+                )
+                st.plotly_chart(fig_km_mensal, use_container_width=True, config={"displayModeBar": False})
+            else:
+                st.info("Nenhuma quilometragem informada para os filtros e o período selecionados.")
+
+            st.markdown('<div class="final-download-gap"></div>', unsafe_allow_html=True)
+            st.markdown('<div class="rx-section-title">Histórico Mensal de Quilometragem (km)</div>', unsafe_allow_html=True)
+
+            km_historico = km_mensal.copy()
+            if len(km_instituicoes) > 1:
+                km_historico["Total"] = km_mensal.sum(axis=1, min_count=1)
+            km_historico.index = [km_meses_nome[i] for i in km_historico.index]
+            km_historico.loc["Acumulado até " + mes_sel] = km_historico.sum(axis=0, min_count=1)
+            km_historico.index.name = "Mês"
+
+            km_cabecalho = "<th>Mês</th>" + "".join(
+                f'<th style="text-align:right;">{html.escape(str(c))}</th>' for c in km_historico.columns
+            )
+            km_linhas = []
+            for nome_mes, valores in km_historico.iterrows():
+                eh_total = nome_mes.startswith("Acumulado")
+                estilo = ' style="background:#F2F5FA;"' if eh_total else ""
+                km_linhas.append(
+                    f"<tr{estilo}><td class='rx-left {'rx-total' if eh_total else ''}'>{html.escape(nome_mes)}</td>"
+                    + "".join(
+                        f"<td class='rx-num {'rx-total' if eh_total or c == 'Total' else ''}'>{fmt_km(v)}</td>"
+                        for c, v in valores.items()
+                    ) + "</tr>"
+                )
+            st.markdown(
+                '<div class="rx-table-card"><div class="rx-table-scroll"><table class="rx-table">'
+                f'<thead><tr>{km_cabecalho}</tr></thead><tbody>{"".join(km_linhas)}</tbody>'
+                '</table></div></div>', unsafe_allow_html=True
+            )
+            qtd_km_sem_registro = int(df_km_periodo["KM_Registrado"].isna().sum())
+            if km_mensal.isna().any().any() or qtd_km_sem_registro:
+                nota_km = "— = sem KM informado; 0 = KM zero registrado. Totais somam os valores informados."
+                if qtd_km_sem_registro:
+                    nota_km += f" {fmt_br(qtd_km_sem_registro)} registro(s) de placa sem KM informado no período."
+                st.caption(nota_km)
+            st.markdown('<div class="rx-download-spacer"></div>', unsafe_allow_html=True)
+            st.download_button(
+                "📥 Baixar Histórico Mensal de KM (CSV)",
+                data=km_historico.reset_index().to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
+                file_name=f"Historico_KM_{inst_sel}_{ano_sel}_ate_{mes_num_atual:02d}.csv",
+                mime="text/csv", key="btn_historico_km"
+            )
 
             st.markdown('<div class="km-divider"></div>', unsafe_allow_html=True)
+            with st.expander("Consultar quilometragem por base e veículo", expanded=False):
+                # ================= MAPA DE QUILOMETRAGEM =================
+                st.markdown(f'<div class="manut-section-title">🛣️ Mapa de Quilometragem | {ano_sel}</div>', unsafe_allow_html=True)
+                st.markdown('<div class="km-section-subtitle">Visão em matriz da quilometragem rodada por veículo e por base, com totais consolidados ao longo dos meses.</div>', unsafe_allow_html=True)
 
-            # ================= TOP 15 KM =================
-            st.markdown('<div class="manut-section-title">🚗 Top 15 Veículos | Maior Quilometragem</div>', unsafe_allow_html=True)
+                df_km_matrix = df_km_periodo.copy()
+                df_km_matrix[col_cc] = df_km_matrix[col_cc].fillna("").astype(str).str.strip().replace(
+                    r"(?i)^(nan|none|0|0\.0)?$", "Não informado", regex=True
+                )
+
+                if not df_km_matrix.empty:
+                    pt_km = (
+                        df_km_matrix.groupby(["Instituição", col_cc, "Placa", "Mes_Num"], dropna=False)["KM_Registrado"]
+                        .sum(min_count=1).unstack("Mes_Num").reindex(columns=km_mensal.index).reset_index()
+                    )
+                    meses_map = {i: nome.upper() for i, nome in km_meses_curto.items()}
+                    meses_presentes = list(km_mensal.index)
+                    nomes_meses_presentes = [meses_map.get(m, str(m)) for m in meses_presentes]
+    
+                    renames = {m: meses_map.get(m, str(m)) for m in meses_presentes}
+                    pt_km.rename(columns=renames, inplace=True)
+    
+                    pt_km['TOTAL'] = pt_km[nomes_meses_presentes].sum(axis=1, min_count=1)
+                    pt_km = pt_km.sort_values(['Instituição', col_cc, 'Placa'])
+    
+                    linhas_subtotal = []
+                    for inst in pt_km['Instituição'].unique():
+                        df_inst = pt_km[pt_km['Instituição'] == inst]
+                        for base in df_inst[col_cc].unique():
+                            df_b = df_inst[df_inst[col_cc] == base]
             
-            df_top_km = load_top_km_data()
+                            for _, row in df_b.iterrows():
+                                linhas_subtotal.append(row.to_dict())
             
-            if df_top_km.empty:
-                st.warning("⚠️ Os dados do Top KM ainda não puderam ser carregados. Verifique se há informações preenchidas na aba da planilha.")
-            else:
-                col_placa = 'Placa' if 'Placa' in df_top_km.columns else df_top_km.columns[0]
-                
-                col_km = None
-                for col in df_top_km.columns:
-                    if 'KM' in col.upper() or 'QUILOMETRAGEM' in col.upper():
-                        col_km = col
-                        break
-                
-                if not col_km and len(df_top_km.columns) > 1:
-                    col_km = df_top_km.columns[1]
-                
-                if col_placa and col_km:
-                    df_top_km[col_km] = to_float(df_top_km[col_km])
-                    
-                    if df_top_km[col_km].max() > 0 and df_top_km[col_km].max() < 3000:
-                        df_top_km[col_km] = df_top_km[col_km] * 1000
-                    
-                    top15 = df_top_km.nlargest(15, col_km).sort_values(col_km, ascending=True)
-                    
-                    c_grafico, c_tabela = st.columns([1.22, 1], gap="medium")
-                    
-                    with c_grafico:
-                        
-                        def formatar_k(x):
-                            if x >= 1000:
-                                return f"{x/1000:.0f}K"
-                            return f"{x:,.0f}".replace(',', '.')
-                        
-                        top15['KM_Formatado'] = top15[col_km].apply(formatar_k)
-                        
-                        # APLICADO O DEGRADÊ DE VERMELHO ABAIXO
-                        fig_top15 = px.bar(
-                            top15, 
-                            x=col_km, 
-                            y=col_placa, 
-                            orientation='h', 
-                            text='KM_Formatado', 
-                            color=col_km,  # Mapeia a cor para o valor da Quilometragem
-                            color_continuous_scale='Reds'  # Aplica o degradê do mais claro ao mais escuro
-                        )
-                        
-                        fig_top15.update_traces(
-                            texttemplate='<b>%{text}</b>', 
-                            textposition='outside', 
-                            textfont=dict(size=13, family="Arial, sans-serif", color="#263238"), 
-                            cliponaxis=False
-                        )
-                        max_km = top15[col_km].max() if not top15.empty else 1
-                        
-                        fig_top15.update_layout(
-                            height=610, 
-                            paper_bgcolor='rgba(0,0,0,0)', 
-                            plot_bgcolor='rgba(0,0,0,0)', 
-                            margin=dict(r=80, l=12, t=10, b=5),
-                            font=dict(family='Arial, sans-serif', size=13, color='#455A64'), 
-                            xaxis=dict(showticklabels=False, showgrid=False, zeroline=False, title=None, range=[0, max_km * 1.24]), 
-                            yaxis=dict(automargin=True, tickfont=dict(size=13.5, color='#455A64', family="Arial, sans-serif"), title=""),
-                            coloraxis_showscale=False  # Oculta a barrinha lateral do degradê para ficar mais limpo
-                        )
-                        st.plotly_chart(fig_top15, use_container_width=True, config={'displayModeBar': False})
-                    
-                    with c_tabela:
-                        tabela_top15 = df_top_km.nlargest(15, col_km).sort_values(col_km, ascending=False).copy()
+                            subtotal_dict = {'Instituição': inst, col_cc: base, 'Placa': 'Subtotal'}
+                            for mes in nomes_meses_presentes:
+                                subtotal_dict[mes] = df_b[mes].sum(min_count=1)
+                            subtotal_dict['TOTAL'] = df_b['TOTAL'].sum(min_count=1)
+                            linhas_subtotal.append(subtotal_dict)
+        
+                        total_inst_dict = {'Instituição': inst, col_cc: '', 'Placa': f'TOTAL {inst}'}
+                        for mes in nomes_meses_presentes:
+                            total_inst_dict[mes] = df_inst[mes].sum(min_count=1)
+                        total_inst_dict['TOTAL'] = df_inst['TOTAL'].sum(min_count=1)
+                        linhas_subtotal.append(total_inst_dict)
+    
+                    total_geral_dict = {'Instituição': '', col_cc: '', 'Placa': 'TOTAL GERAL'}
+                    for mes in nomes_meses_presentes:
+                        total_geral_dict[mes] = pt_km[mes].sum(min_count=1)
+                    total_geral_dict['TOTAL'] = pt_km['TOTAL'].sum(min_count=1)
+                    linhas_subtotal.append(total_geral_dict)
+    
+                    df_km_subtotals = pd.DataFrame(linhas_subtotal)
+    
+                    def highlight_subtotals(row):
+                        placa = str(row['Placa']).upper()
+                        if 'SUBTOTAL' in placa:
+                            return ['background-color: #E3F2FD; font-weight: bold; color: #1A237E'] * len(row)
+                        elif 'TOTAL' in placa:
+                            return ['background-color: #1A237E; color: white; font-weight: bold'] * len(row)
+                        return [''] * len(row)
+    
+                    def format_br_int(val):
+                        if isinstance(val, str) and not val.strip():
+                            return ""
+                        return fmt_km(val) if pd.notna(val) else "—"
 
-                        # Mantém a tabela com o mesmo padrão visual executivo do dashboard.
-                        col_base_top = None
-                        for col in tabela_top15.columns:
-                            if str(col).strip().upper() in ["BASE", "CENTRO DE CUSTO", "CENTRO DE CUSTO / BASE"]:
-                                col_base_top = col
-                                break
-                        if col_base_top is None:
-                            colunas_aux = [c for c in tabela_top15.columns if c not in [col_placa, col_km, "KM_Formatado"]]
-                            col_base_top = colunas_aux[0] if colunas_aux else None
+                    cols_valores_km = nomes_meses_presentes + ['TOTAL']
+                    format_dict = {c: format_br_int for c in cols_valores_km}
 
-                        linhas_km = []
-                        for _, r in tabela_top15.iterrows():
-                            placa_txt = str(r[col_placa])
-                            km_txt = fmt_br(r[col_km]) + " km"
-                            base_txt = str(r[col_base_top]) if col_base_top is not None else "-"
-                            if base_txt.strip().upper() in ["NAN", "NONE", "0", "0.0", ""]:
-                                base_txt = "-"
+                    # Mapa de calor para facilitar a leitura dos maiores volumes de KM.
+                    def heatmap_km(col):
+                        valores = pd.to_numeric(col, errors="coerce").fillna(0)
+                        maximo = valores.max()
+                        estilos = []
 
-                            linhas_km.append(
-                                '<div class="km-table-row">'
-                                f'<div class="km-table-placa">{placa_txt}</div>'
-                                f'<div class="km-table-km">{km_txt}</div>'
-                                f'<div class="km-table-base" style="text-align:right">{base_txt}</div>'
+                        for idx, valor in zip(col.index, valores):
+                            placa = str(df_km_subtotals.loc[idx, 'Placa']).upper()
+
+                            # Subtotais e totais mantêm a identidade visual própria.
+                            if placa.strip() == '' or 'SUBTOTAL' in placa or 'TOTAL' in placa or valor <= 0 or maximo <= 0:
+                                estilos.append("")
+                            else:
+                                intensidade = valor / maximo
+                                if intensidade >= 0.75:
+                                    estilos.append("background-color:#90CAF9;color:#0D47A1;font-weight:700;")
+                                elif intensidade >= 0.45:
+                                    estilos.append("background-color:#BBDEFB;color:#0D47A1;font-weight:600;")
+                                elif intensidade >= 0.20:
+                                    estilos.append("background-color:#E3F2FD;color:#263238;")
+                                else:
+                                    estilos.append("background-color:#F5FAFF;color:#455A64;")
+                        return estilos
+
+                    df_styled = (
+                        df_km_subtotals.style
+                        .apply(heatmap_km, subset=cols_valores_km, axis=0)
+                        .apply(highlight_subtotals, axis=1)
+                        .format(format_dict)
+                        .set_properties(
+                            subset=['TOTAL'],
+                            **{'font-weight': '700', 'border-left': '2px solid #90A4AE'}
+                        )
+                    )
+
+                    # Botão alinhado à direita, com respiro curto antes da tabela.
+                    col_btn_km1, col_btn_km2 = st.columns([3.35, 1.25])
+                    with col_btn_km2:
+                        csv_km = df_km_subtotals.to_csv(index=False, sep=';', decimal=',').encode('utf-8-sig')
+                        st.download_button(
+                            label="📥 Baixar Mapa de KM em Excel/CSV",
+                            data=csv_km,
+                            file_name=f"Mapa_Quilometragem_Completo_{inst_sel}_{ano_sel}.csv",
+                            mime="text/csv",
+                            key="btn_download_km",
+                            use_container_width=True
+                        )
+
+                    st.markdown('<div class="km-map-download-space"></div>', unsafe_allow_html=True)
+
+                    # Tabela do Mapa de Quilometragem com cabeçalho azul no padrão executivo.
+                    # Mantém o mesmo tamanho de fonte dos dados e os destaques já existentes.
+                    df_styled = df_styled.set_table_styles([
+                        {
+                            'selector': 'thead th',
+                            'props': [
+                                ('background-color', '#1A237E'),
+                                ('color', '#FFFFFF'),
+                                ('font-weight', '700'),
+                                ('font-size', '14px'),
+                                ('text-align', 'left'),
+                                ('border', '1px solid #D7E0EA'),
+                                ('padding', '10px 9px'),
+                                ('position', 'sticky'),
+                                ('top', '0'),
+                                ('z-index', '3')
+                            ]
+                        },
+                        {
+                            'selector': 'tbody td',
+                            'props': [
+                                ('font-size', '14px'),
+                                ('padding', '9px 9px'),
+                                ('border', '1px solid #E2E8F0')
+                            ]
+                        },
+                        {
+                            'selector': 'table',
+                            'props': [
+                                ('border-collapse', 'collapse'),
+                                ('width', '100%')
+                            ]
+                        }
+                    ])
+
+                    tabela_km_html = df_styled.to_html(index=False)
+
+                    # IMPORTANTE: o HTML é montado sem indentação inicial.
+                    # Caso contrário, o Markdown do Streamlit pode interpretar o bloco como código
+                    # e exibir as tags/CSS na tela em vez de renderizar a tabela.
+                    mapa_km_css = f"""<style>
+                .mapa-km-wrap {{
+                    height: 600px;
+                    width: 100%;
+                    overflow: auto;
+                    background: #FFFFFF;
+                    border: 1px solid #DCE4EC;
+                    border-radius: 9px;
+                }}
+                .mapa-km-wrap table {{
+                    width: 100% !important;
+                    min-width: max(100%, {max(720, 520 + 75 * len(meses_presentes))}px) !important;
+                    table-layout: auto !important;
+                    border-collapse: collapse !important;
+                }}
+                .mapa-km-wrap th, .mapa-km-wrap td {{
+                    box-sizing: border-box;
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }}
+                .mapa-km-wrap th {{
+                    font-size: 14px !important;
+                    font-weight: 800 !important;
+                    padding: 10px 9px !important;
+                }}
+                .mapa-km-wrap td {{
+                    font-size: 14px !important;
+                    font-weight: 550 !important;
+                    padding: 9px 9px !important;
+                }}
+                </style><div class="mapa-km-wrap">{tabela_km_html}</div>"""
+
+                    st.markdown(mapa_km_css, unsafe_allow_html=True)
+    
+                else:
+                    st.warning("Nenhum dado de quilometragem encontrado para esta seleção.")
+
+            with st.expander("Top 15 veículos | Maior quilometragem total", expanded=False):
+                # A origem do Top KM é uma aba de cadastro separada da quilometragem mensal.
+                st.caption("Ranking da planilha Top KM (quilometragem total), independente dos filtros de competência.")
+
+                df_top_km = load_top_km_data()
+
+                if df_top_km.empty:
+                    st.warning("⚠️ Os dados do Top KM ainda não puderam ser carregados. Verifique se há informações preenchidas na aba da planilha.")
+                else:
+                    col_placa = 'Placa' if 'Placa' in df_top_km.columns else df_top_km.columns[0]
+
+                    col_km = None
+                    for col in df_top_km.columns:
+                        if 'KM' in col.upper() or 'QUILOMETRAGEM' in col.upper():
+                            col_km = col
+                            break
+
+                    if not col_km and len(df_top_km.columns) > 1:
+                        col_km = df_top_km.columns[1]
+
+                    if col_placa and col_km:
+                        df_top_km[col_km] = to_float(df_top_km[col_km])
+
+                        if df_top_km[col_km].max() > 0 and df_top_km[col_km].max() < 3000:
+                            df_top_km[col_km] = df_top_km[col_km] * 1000
+
+                        top15 = df_top_km.nlargest(15, col_km).sort_values(col_km, ascending=True)
+
+                        c_grafico, c_tabela = st.columns([1.22, 1], gap="medium")
+
+                        with c_grafico:
+
+                            def formatar_k(x):
+                                if x >= 1000:
+                                    return f"{x/1000:.0f}K"
+                                return f"{x:,.0f}".replace(',', '.')
+
+                            top15['KM_Formatado'] = top15[col_km].apply(formatar_k)
+
+                            # APLICADO O DEGRADÊ DE VERMELHO ABAIXO
+                            fig_top15 = px.bar(
+                                top15, 
+                                x=col_km, 
+                                y=col_placa, 
+                                orientation='h', 
+                                text='KM_Formatado', 
+                                color=col_km,  # Mapeia a cor para o valor da Quilometragem
+                                color_continuous_scale='Reds'  # Aplica o degradê do mais claro ao mais escuro
+                            )
+
+                            fig_top15.update_traces(
+                                texttemplate='<b>%{text}</b>', 
+                                textposition='outside', 
+                                textfont=dict(size=13, family="Arial, sans-serif", color="#263238"), 
+                                cliponaxis=False
+                            )
+                            max_km = top15[col_km].max() if not top15.empty else 1
+
+                            fig_top15.update_layout(
+                                height=610, 
+                                paper_bgcolor='rgba(0,0,0,0)', 
+                                plot_bgcolor='rgba(0,0,0,0)', 
+                                margin=dict(r=80, l=12, t=10, b=5),
+                                font=dict(family='Arial, sans-serif', size=13, color='#455A64'), 
+                                xaxis=dict(showticklabels=False, showgrid=False, zeroline=False, title=None, range=[0, max_km * 1.24]), 
+                                yaxis=dict(automargin=True, tickfont=dict(size=13.5, color='#455A64', family="Arial, sans-serif"), title=""),
+                                coloraxis_showscale=False  # Oculta a barrinha lateral do degradê para ficar mais limpo
+                            )
+                            st.plotly_chart(fig_top15, use_container_width=True, config={'displayModeBar': False})
+
+                        with c_tabela:
+                            tabela_top15 = df_top_km.nlargest(15, col_km).sort_values(col_km, ascending=False).copy()
+
+                            # Mantém a tabela com o mesmo padrão visual executivo do dashboard.
+                            col_base_top = None
+                            for col in tabela_top15.columns:
+                                if str(col).strip().upper() in ["BASE", "CENTRO DE CUSTO", "CENTRO DE CUSTO / BASE"]:
+                                    col_base_top = col
+                                    break
+                            if col_base_top is None:
+                                colunas_aux = [c for c in tabela_top15.columns if c not in [col_placa, col_km, "KM_Formatado"]]
+                                col_base_top = colunas_aux[0] if colunas_aux else None
+
+                            linhas_km = []
+                            for _, r in tabela_top15.iterrows():
+                                placa_txt = str(r[col_placa])
+                                km_txt = fmt_br(r[col_km]) + " km"
+                                base_txt = str(r[col_base_top]) if col_base_top is not None else "-"
+                                if base_txt.strip().upper() in ["NAN", "NONE", "0", "0.0", ""]:
+                                    base_txt = "-"
+
+                                linhas_km.append(
+                                    '<div class="km-table-row">'
+                                    f'<div class="km-table-placa">{placa_txt}</div>'
+                                    f'<div class="km-table-km">{km_txt}</div>'
+                                    f'<div class="km-table-base" style="text-align:right">{base_txt}</div>'
+                                    '</div>'
+                                )
+
+                            cabecalho_km = (
+                                '<div class="km-table-header">'
+                                '<div>🚙 Placa</div>'
+                                '<div style="text-align:right">🛣️ Quilometragem</div>'
+                                '<div style="text-align:right">🏢 Base</div>'
                                 '</div>'
                             )
 
-                        cabecalho_km = (
-                            '<div class="km-table-header">'
-                            '<div>🚙 Placa</div>'
-                            '<div style="text-align:right">🛣️ Quilometragem</div>'
-                            '<div style="text-align:right">🏢 Base</div>'
+                            st.markdown(
+                                '<div class="km-table-list">'
+                                + cabecalho_km
+                                + '<div class="km-table-scroll">' + "".join(linhas_km) + '</div>'
+                                + '</div>',
+                                unsafe_allow_html=True
+                            )
+                    else:
+                        st.error("Não foi possível identificar as colunas de 'Placa' e 'KM' na sua nova planilha Top Km. Verifique os títulos das colunas.")
+
+            with st.expander("Saúde da Frota | Consulta complementar", expanded=False):
+                # ================= SAÚDE DA FROTA =================
+                st.markdown('<div class="manut-section-title">🩺 Saúde da Frota</div>', unsafe_allow_html=True)
+                st.markdown('<div class="km-section-subtitle">Leitura gerencial que usa a Relação da Frota como composição oficial e avalia idade, KM rodado, custo de manutenção por km e recorrência de manutenção.</div>', unsafe_allow_html=True)
+
+                # A Relação da Frota define quais veículos existem na seleção.
+                # Os dados financeiros/KM continuam sendo buscados nos lançamentos
+                # reais e associados à placa física quando ela estiver disponível
+                # no identificador digital da Relação da Frota.
+                df_relacao_saude = df_frota_atual.copy() if not df_frota_atual.empty else pd.DataFrame()
+
+                if not df_relacao_saude.empty:
+                    df_relacao_saude["Frota_ID"] = df_relacao_saude["Frota_ID"].astype(str).str.strip().str.upper()
+                    df_relacao_saude["Placa_Fisica_Normalizada"] = (
+                        df_relacao_saude["Placa_Fisica"]
+                        .astype(str)
+                        .str.upper()
+                        .str.replace(r"[^A-Z0-9]", "", regex=True)
+                    )
+                    df_relacao_saude.loc[
+                        df_relacao_saude["Placa_Fisica"].isna(), "Placa_Fisica_Normalizada"
+                    ] = ""
+
+                    # Lançamentos reais: exclui somente os registros cadastrais digitais.
+                    mask_cadastro_saude = df_base_completa["Placa"].astype(str).str.contains(
+                        cadastro_pattern, case=False, na=False, regex=True
+                    )
+                    df_lanc_saude = df_base_completa[~mask_cadastro_saude].copy()
+
+                    # ADICIONADO: Garante que os custos e KM da Saúde da Frota respeitem o mês selecionado
+                    df_lanc_saude = df_lanc_saude[df_lanc_saude["Mes_Num"] <= mes_num_atual].copy()
+
+                    df_lanc_saude["Placa_Normalizada"] = (
+                        df_lanc_saude["Placa"]
+                        .astype(str)
+                        .str.upper()
+                        .str.replace(r"[^A-Z0-9]", "", regex=True)
+                    )
+
+                    if not df_lanc_saude.empty:
+                        agg_lanc_saude = df_lanc_saude.groupby("Placa_Normalizada", as_index=False).agg({
+                            "Quilometragem": "sum",
+                            "Custo de manutenção": "sum",
+                            "Custo Combustível": "sum",
+                        })
+
+                        df_manut_rec = df_lanc_saude[
+                            df_lanc_saude["Custo de manutenção"].fillna(0) > 0
+                        ].copy()
+                        meses_manut = (
+                            df_manut_rec.dropna(subset=["Mes_Num"])
+                            .groupby("Placa_Normalizada")["Mes_Num"]
+                            .nunique()
+                            .to_dict()
+                        )
+                    else:
+                        agg_lanc_saude = pd.DataFrame(columns=[
+                            "Placa_Normalizada", "Quilometragem", "Custo de manutenção", "Custo Combustível"
+                        ])
+                        meses_manut = {}
+
+                    # Cada linha abaixo corresponde a uma unidade da Relação da Frota.
+                    agg_saude = df_relacao_saude[[
+                        "Frota_ID", "Placa", col_cc, "Ano veículo", "Placa_Fisica_Normalizada"
+                    ]].copy()
+                    agg_saude = agg_saude.merge(
+                        agg_lanc_saude,
+                        left_on="Placa_Fisica_Normalizada",
+                        right_on="Placa_Normalizada",
+                        how="left"
+                    )
+                    agg_saude.drop(columns=["Placa_Normalizada"], inplace=True, errors="ignore")
+
+                    for col in ["Quilometragem", "Custo de manutenção", "Custo Combustível"]:
+                        agg_saude[col] = pd.to_numeric(agg_saude[col], errors="coerce").fillna(0)
+
+                    agg_saude["Ano_Veiculo"] = pd.to_numeric(agg_saude["Ano veículo"], errors="coerce")
+                    agg_saude.loc[
+                        ~agg_saude["Ano_Veiculo"].between(1950, 2100, inclusive="both"),
+                        "Ano_Veiculo"
+                    ] = np.nan
+                    agg_saude["Idade"] = ano_sel - agg_saude["Ano_Veiculo"]
+                    agg_saude.loc[(agg_saude["Idade"] < 0) | (agg_saude["Idade"] > 40), "Idade"] = np.nan
+
+                    agg_saude["Custo_KM"] = np.where(
+                        agg_saude["Quilometragem"] > 0,
+                        agg_saude["Custo de manutenção"] / agg_saude["Quilometragem"],
+                        0
+                    )
+                    agg_saude["Meses_Manut"] = agg_saude["Placa_Fisica_Normalizada"].map(meses_manut).fillna(0)
+                    agg_saude["Tem_Dados_Operacionais"] = (
+                        (agg_saude["Quilometragem"] > 0) |
+                        (agg_saude["Custo de manutenção"] > 0)
+                    )
+
+                    def _q_saude(series, q):
+                        serie_ok = pd.to_numeric(series, errors="coerce").replace([np.inf, -np.inf], np.nan).dropna()
+                        return float(serie_ok.quantile(q)) if not serie_ok.empty else 0.0
+
+                    # O KM rodado permanece como contexto de utilização, não como penalização.
+                    cpk_q75 = _q_saude(agg_saude.loc[agg_saude["Custo_KM"] > 0, "Custo_KM"], .75)
+                    idade_q75 = _q_saude(agg_saude["Idade"], .75)
+                    rec_q75 = _q_saude(agg_saude["Meses_Manut"], .75)
+
+                    def classificar_saude(row):
+                        # Veículos que estão na Relação, mas não possuem lançamento
+                        # operacional associado, não devem ser chamados de "Adequado".
+                        if not row["Tem_Dados_Operacionais"]:
+                            return "Sem dados", "nodata", "sem dados de KM/manutenção associados ao veículo"
+
+                        score = 0
+                        sinais = []
+                        if cpk_q75 > 0 and row["Custo_KM"] >= cpk_q75:
+                            score += 2
+                            sinais.append("custo/km elevado")
+                        if rec_q75 > 0 and row["Meses_Manut"] >= rec_q75 and row["Meses_Manut"] >= 2:
+                            score += 2
+                            sinais.append("manutenção recorrente")
+                        if pd.notna(row["Idade"]) and idade_q75 > 0 and row["Idade"] >= idade_q75:
+                            score += 1
+                            sinais.append("idade elevada")
+
+                        if score >= 4:
+                            return "Acompanhamento prioritário", "priority", ", ".join(sinais[:3])
+                        if score >= 2:
+                            return "Atenção", "warning", ", ".join(sinais[:3])
+                        return "Adequado", "ok", ", ".join(sinais[:2]) if sinais else "indicadores dentro do padrão"
+
+                    classif = agg_saude.apply(classificar_saude, axis=1, result_type="expand")
+                    classif.columns = ["Saude", "Classe_Saude", "Sinais_Saude"]
+                    agg_saude = pd.concat([agg_saude, classif], axis=1)
+
+                    qtd_ok = int((agg_saude["Classe_Saude"] == "ok").sum())
+                    qtd_at = int((agg_saude["Classe_Saude"] == "warning").sum())
+                    qtd_pr = int((agg_saude["Classe_Saude"] == "priority").sum())
+                    qtd_nd = int((agg_saude["Classe_Saude"] == "nodata").sum())
+                    st.markdown(
+                        f'<div class="health-summary">'
+                        f'<div class="health-card ok"><div class="health-label">Adequado</div><div class="health-value">{qtd_ok}</div><div class="health-note">Indicadores dentro do padrão da frota filtrada</div></div>'
+                        f'<div class="health-card warning"><div class="health-label">Atenção</div><div class="health-value">{qtd_at}</div><div class="health-note">Alguns indicadores merecem acompanhamento</div></div>'
+                        f'<div class="health-card priority"><div class="health-label">Acompanhamento prioritário</div><div class="health-value">{qtd_pr}</div><div class="health-note">Combinação de sinais que merece análise da Logística</div></div>'
+                        f'</div>', unsafe_allow_html=True
+                    )
+                    if qtd_nd > 0:
+                        st.caption(f"{qtd_nd} veículo(s) da Relação da Frota sem dados de KM/manutenção associados e, por isso, não foram classificados como Adequado/Atenção.")
+
+                    status_saude = st.radio(
+                        "Visualizar veículos:",
+                        ["Todos", "🟢 Adequado", "🟡 Atenção", "🔴 Acompanhamento prioritário", "⚪ Sem dados"],
+                        horizontal=True,
+                        key="filtro_status_saude"
+                    )
+                    mapa_status = {
+                        "🟢 Adequado": "Adequado",
+                        "🟡 Atenção": "Atenção",
+                        "🔴 Acompanhamento prioritário": "Acompanhamento prioritário",
+                        "⚪ Sem dados": "Sem dados"
+                    }
+                    df_saude_view = agg_saude.copy()
+                    if status_saude != "Todos":
+                        df_saude_view = df_saude_view[df_saude_view["Saude"] == mapa_status[status_saude]].copy()
+
+                    ordem_saude = {"priority": 0, "warning": 1, "ok": 2, "nodata": 3}
+                    df_saude_view["_ord"] = df_saude_view["Classe_Saude"].map(ordem_saude)
+                    df_saude_view = df_saude_view.sort_values(
+                        ["_ord", "Custo de manutenção", "Quilometragem"],
+                        ascending=[True, False, False]
+                    )
+
+                    linhas_saude = []
+                    for _, r in df_saude_view.iterrows():
+                        idade_txt = "—" if pd.isna(r["Idade"]) else f"{int(r['Idade'])} anos"
+                        unidade_txt = html.escape(str(r[col_cc])) if pd.notna(r[col_cc]) else "—"
+                        sinais_txt = html.escape(str(r["Sinais_Saude"]))
+                        linhas_saude.append(
+                            '<div class="health-row">'
+                            f'<div class="health-plate">{html.escape(str(r["Frota_ID"]))}</div>'
+                            f'<div class="health-unit">{unidade_txt}</div>'
+                            f'<div class="health-num">{fmt_br(r["Quilometragem"])} km</div>'
+                            f'<div class="health-num">{idade_txt}</div>'
+                            f'<div class="health-num">{fmt_br(r["Custo de manutenção"], True)}</div>'
+                            f'<div class="health-num health-cpk-col">R$ {r["Custo_KM"]:.2f}/km</div>'
+                            f'<div class="health-num">{int(r["Meses_Manut"])} meses</div>'
+                            f'<div class="health-status {r["Classe_Saude"]}" title="{sinais_txt}">{r["Saude"]}</div>'
                             '</div>'
                         )
 
+                    if linhas_saude:
                         st.markdown(
-                            '<div class="km-table-list">'
-                            + cabecalho_km
-                            + '<div class="km-table-scroll">' + "".join(linhas_km) + '</div>'
-                            + '</div>',
-                            unsafe_allow_html=True
+                            '<div class="health-list"><div class="health-scroll">'
+                            '<div class="health-header"><div>Veículo</div><div>Unidade</div><div style="text-align:right">KM Rodado</div><div style="text-align:right">Idade</div><div style="text-align:right">Manutenção</div><div style="text-align:right">Custo/KM</div><div style="text-align:right">Recorrência</div><div style="text-align:right">Saúde</div></div>'
+                            + ''.join(linhas_saude) + '</div></div>', unsafe_allow_html=True
                         )
+                        st.caption(f"{len(df_saude_view)} veículo(s) exibido(s) · Passe o mouse sobre o status para ver os principais sinais considerados.")
+                    else:
+                        st.info("Nenhum veículo encontrado nesta classificação para os filtros selecionados.")
                 else:
-                    st.error("Não foi possível identificar as colunas de 'Placa' e 'KM' na sua nova planilha Top Km. Verifique os títulos das colunas.")
-
-            st.markdown('<div class="km-divider"></div>', unsafe_allow_html=True)
-
-            # ================= MAPA DE QUILOMETRAGEM =================
-            st.markdown(f'<div class="manut-section-title">🛣️ Mapa de Quilometragem | {ano_sel}</div>', unsafe_allow_html=True)
-            st.markdown('<div class="km-section-subtitle">Visão em matriz da quilometragem rodada por veículo e por base, com totais consolidados ao longo dos meses.</div>', unsafe_allow_html=True)
-            
-            padrao_exclusao_km = "COMBUS|SEGUR|FINANC|CONSÓRC|RASTR|LOGIST|MANUT|MENSAL|TAXA|VEÍCUL|VEICUL|ALUGAD|MOTO|KOMBI|TRICICLO|REBOQUE|SPRINTER|ÔNIBUS|ONIBUS|MICRO"
-            
-            mask_km = (
-                (~df_base_completa["Placa"].astype(str).str.contains(padrao_exclusao_km, case=False, na=True)) &
-                (df_base_completa["Placa"].astype(str).str.strip() != "") &
-                (df_base_completa["Placa"].astype(str).str.upper() != "NAN") &
-                (df_base_completa["Placa"].astype(str).str.strip() != "0")
-            )
-            df_km_matrix = df_base_completa[mask_km]
-            
-            if not df_km_matrix.empty:
-                pt_km = pd.pivot_table(
-                    df_km_matrix,
-                    values='Quilometragem',
-                    index=['Instituição', col_cc, 'Placa'],
-                    columns='Mes_Num',
-                    aggfunc='sum',
-                    fill_value=0
-                ).reset_index()
-                
-                meses_map = {1: 'JAN', 2: 'FEV', 3: 'MAR', 4: 'ABR', 5: 'MAI', 6: 'JUN', 
-                             7: 'JUL', 8: 'AGO', 9: 'SET', 10: 'OUT', 11: 'NOV', 12: 'DEZ'}
-                
-                meses_presentes = sorted([c for c in pt_km.columns if isinstance(c, int)])
-                nomes_meses_presentes = [meses_map.get(m, str(m)) for m in meses_presentes]
-                
-                renames = {m: meses_map.get(m, str(m)) for m in meses_presentes}
-                pt_km.rename(columns=renames, inplace=True)
-                
-                pt_km['TOTAL'] = pt_km[nomes_meses_presentes].sum(axis=1)
-                pt_km = pt_km.sort_values(['Instituição', col_cc, 'Placa'])
-                
-                linhas_subtotal = []
-                for inst in pt_km['Instituição'].unique():
-                    df_inst = pt_km[pt_km['Instituição'] == inst]
-                    for base in df_inst[col_cc].unique():
-                        df_b = df_inst[df_inst[col_cc] == base]
-                        
-                        for _, row in df_b.iterrows():
-                            linhas_subtotal.append(row.to_dict())
-                        
-                        subtotal_dict = {'Instituição': inst, col_cc: base, 'Placa': 'Subtotal'}
-                        for mes in nomes_meses_presentes:
-                            subtotal_dict[mes] = df_b[mes].sum()
-                        subtotal_dict['TOTAL'] = df_b['TOTAL'].sum()
-                        linhas_subtotal.append(subtotal_dict)
-                    
-                    total_inst_dict = {'Instituição': inst, col_cc: '', 'Placa': f'TOTAL {inst}'}
-                    for mes in nomes_meses_presentes:
-                        total_inst_dict[mes] = df_inst[mes].sum()
-                    total_inst_dict['TOTAL'] = df_inst['TOTAL'].sum()
-                    linhas_subtotal.append(total_inst_dict)
-                
-                total_geral_dict = {'Instituição': '', col_cc: '', 'Placa': 'TOTAL GERAL'}
-                for mes in nomes_meses_presentes:
-                    total_geral_dict[mes] = pt_km[mes].sum()
-                total_geral_dict['TOTAL'] = pt_km['TOTAL'].sum()
-                linhas_subtotal.append(total_geral_dict)
-                
-                df_km_subtotals = pd.DataFrame(linhas_subtotal)
-                
-                def highlight_subtotals(row):
-                    placa = str(row['Placa']).upper()
-                    if 'SUBTOTAL' in placa:
-                        return ['background-color: #E3F2FD; font-weight: bold; color: #1A237E'] * len(row)
-                    elif 'TOTAL' in placa:
-                        return ['background-color: #1A237E; color: white; font-weight: bold'] * len(row)
-                    return [''] * len(row)
-                
-                # Insere linhas separadoras entre uma Base/Centro de Custo e outra
-                # para melhorar a leitura visual da matriz.
-                if "Base" in df_km_subtotals.columns:
-                    linhas_com_espaco = []
-                    base_anterior = None
-                    for _, linha in df_km_subtotals.iterrows():
-                        base_atual = str(linha.get("Base", "")).strip()
-                        if (
-                            base_anterior is not None
-                            and base_atual
-                            and base_atual != base_anterior
-                            and "SUBTOTAL" not in str(linha.get("Placa", "")).upper()
-                            and "TOTAL" not in str(linha.get("Placa", "")).upper()
-                        ):
-                            separador = {col: "" for col in df_km_subtotals.columns}
-                            separador["Placa"] = " "
-                            linhas_com_espaco.append(separador)
-
-                        linhas_com_espaco.append(linha.to_dict())
-
-                        if base_atual:
-                            base_anterior = base_atual
-
-                    df_km_subtotals = pd.DataFrame(linhas_com_espaco)
-
-                def format_br_int(val):
-                    try:
-                        num = int(val)
-                        return "" if num == 0 else f"{num:,.0f}".replace(",", ".")
-                    except:
-                        return ""
-
-                cols_valores_km = nomes_meses_presentes + ['TOTAL']
-                format_dict = {c: format_br_int for c in cols_valores_km}
-
-                # Mapa de calor para facilitar a leitura dos maiores volumes de KM.
-                def heatmap_km(col):
-                    valores = pd.to_numeric(col, errors="coerce").fillna(0)
-                    maximo = valores.max()
-                    estilos = []
-
-                    for idx, valor in zip(col.index, valores):
-                        placa = str(df_km_subtotals.loc[idx, 'Placa']).upper()
-
-                        # Subtotais e totais mantêm a identidade visual própria.
-                        if placa.strip() == '' or 'SUBTOTAL' in placa or 'TOTAL' in placa or valor <= 0 or maximo <= 0:
-                            estilos.append("")
-                        else:
-                            intensidade = valor / maximo
-                            if intensidade >= 0.75:
-                                estilos.append("background-color:#90CAF9;color:#0D47A1;font-weight:700;")
-                            elif intensidade >= 0.45:
-                                estilos.append("background-color:#BBDEFB;color:#0D47A1;font-weight:600;")
-                            elif intensidade >= 0.20:
-                                estilos.append("background-color:#E3F2FD;color:#263238;")
-                            else:
-                                estilos.append("background-color:#F5FAFF;color:#455A64;")
-                    return estilos
-
-                def highlight_separator(row):
-                    placa = str(row.get("Placa", "")).strip()
-                    if placa == "":
-                        return [
-                            "background-color:#FFFFFF;border-top:8px solid #FFFFFF;"
-                        ] * len(row)
-                    return [""] * len(row)
-
-                df_styled = (
-                    df_km_subtotals.style
-                    .apply(heatmap_km, subset=cols_valores_km, axis=0)
-                    .apply(highlight_subtotals, axis=1)
-                    .apply(highlight_separator, axis=1)
-                    .format(format_dict)
-                    .set_properties(
-                        subset=['TOTAL'],
-                        **{'font-weight': '700', 'border-left': '2px solid #90A4AE'}
-                    )
-                )
-
-                # Botão alinhado à direita, com respiro curto antes da tabela.
-                col_btn_km1, col_btn_km2 = st.columns([3.35, 1.25])
-                with col_btn_km2:
-                    csv_km = df_km_subtotals.to_csv(index=False, sep=';', decimal=',').encode('utf-8-sig')
-                    st.download_button(
-                        label="📥 Baixar Mapa de KM em Excel/CSV",
-                        data=csv_km,
-                        file_name=f"Mapa_Quilometragem_Completo_{inst_sel}_{ano_sel}.csv",
-                        mime="text/csv",
-                        key="btn_download_km",
-                        use_container_width=True
-                    )
-
-                st.markdown('<div class="km-map-download-space"></div>', unsafe_allow_html=True)
-
-                # Tabela do Mapa de Quilometragem com cabeçalho azul no padrão executivo.
-                # Mantém o mesmo tamanho de fonte dos dados e os destaques já existentes.
-                df_styled = df_styled.set_table_styles([
-                    {
-                        'selector': 'thead th',
-                        'props': [
-                            ('background-color', '#1A237E'),
-                            ('color', '#FFFFFF'),
-                            ('font-weight', '700'),
-                            ('font-size', '14px'),
-                            ('text-align', 'left'),
-                            ('border', '1px solid #D7E0EA'),
-                            ('padding', '10px 9px'),
-                            ('position', 'sticky'),
-                            ('top', '0'),
-                            ('z-index', '3')
-                        ]
-                    },
-                    {
-                        'selector': 'tbody td',
-                        'props': [
-                            ('font-size', '14px'),
-                            ('padding', '9px 9px'),
-                            ('border', '1px solid #E2E8F0')
-                        ]
-                    },
-                    {
-                        'selector': 'table',
-                        'props': [
-                            ('border-collapse', 'collapse'),
-                            ('width', '100%')
-                        ]
-                    }
-                ])
-
-                tabela_km_html = df_styled.to_html(index=False)
-
-                # IMPORTANTE: o HTML é montado sem indentação inicial.
-                # Caso contrário, o Markdown do Streamlit pode interpretar o bloco como código
-                # e exibir as tags/CSS na tela em vez de renderizar a tabela.
-                mapa_km_css = f"""<style>
-.mapa-km-wrap {{
-    height: 600px;
-    width: 100%;
-    overflow: auto;
-    background: #FFFFFF;
-    border: 1px solid #DCE4EC;
-    border-radius: 9px;
-}}
-.mapa-km-wrap table {{
-    width: 100% !important;
-    min-width: 100% !important;
-    table-layout: fixed !important;
-    border-collapse: collapse !important;
-}}
-.mapa-km-wrap th, .mapa-km-wrap td {{
-    box-sizing: border-box;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}}
-.mapa-km-wrap th {{
-    font-size: 14px !important;
-    font-weight: 800 !important;
-    padding: 10px 9px !important;
-}}
-.mapa-km-wrap td {{
-    font-size: 14px !important;
-    font-weight: 550 !important;
-    padding: 9px 9px !important;
-}}
-.mapa-km-wrap th:nth-child(1), .mapa-km-wrap td:nth-child(1) {{ width: 4%; }}
-.mapa-km-wrap th:nth-child(2), .mapa-km-wrap td:nth-child(2) {{ width: 10%; }}
-.mapa-km-wrap th:nth-child(3), .mapa-km-wrap td:nth-child(3) {{ width: 17%; }}
-.mapa-km-wrap th:nth-child(4), .mapa-km-wrap td:nth-child(4) {{ width: 11%; }}
-.mapa-km-wrap th:nth-child(n+5):nth-child(-n+11),
-.mapa-km-wrap td:nth-child(n+5):nth-child(-n+11) {{ width: 7%; }}
-.mapa-km-wrap th:nth-child(12), .mapa-km-wrap td:nth-child(12) {{ width: 9%; }}
-</style><div class="mapa-km-wrap">{tabela_km_html}</div>"""
-
-                st.markdown(mapa_km_css, unsafe_allow_html=True)
-                
-            else:
-                st.warning("Nenhum dado de quilometragem encontrado para esta seleção.")
+                    st.info("Não há veículos na Relação da Frota para calcular a Saúde da Frota com os filtros selecionados.")
 
         with tab_frota:
             # ================= RELAÇÃO DA FROTA =================
@@ -4488,7 +4582,7 @@ else:
         with tab_detalhes:
             st.markdown('<div class="manut-section-title">📑 Detalhamento dos Dados</div>', unsafe_allow_html=True)
             
-            df_download = df_base_completa.drop(columns=['Mes_Num'], errors='ignore')
+            df_download = df_base_completa.drop(columns=['Mes_Num', '_KM_Informado'], errors='ignore')
             
             csv_data = df_download.to_csv(index=False, sep=';', decimal=',').encode('utf-8-sig')
             st.download_button(
