@@ -2901,11 +2901,47 @@ else:
             else:
                 rotulo_comb = "Bases / Centros de Custo"
 
+            # Padronização exclusiva dos rankings de combustível.
+            # Margens fixas iguais e rótulos com quebra de linha evitam
+            # que nomes diferentes de unidades alterem a área de plotagem.
+            def layout_rank_comb(figura, dados_rank):
+                import textwrap
+
+                unidades = dados_rank["Unidade_Comb"].astype(str).tolist()
+                rotulos = [
+                    "<br>".join(
+                        html.escape(parte) for parte in textwrap.wrap(
+                            unidade, width=21, break_long_words=True, break_on_hyphens=False
+                        )
+                    )
+                    for unidade in unidades
+                ]
+                max_valor = dados_rank["Custo de combustível"].max()
+                figura.update_layout(
+                    height=480, separators=",.",
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                    margin=dict(l=180, r=132, t=12, b=12, autoexpand=False),
+                    font=dict(family="Arial, sans-serif", size=13, color="#455A64"),
+                    showlegend=False,
+                    xaxis=dict(
+                        title="", showticklabels=False, showgrid=False,
+                        zeroline=False, automargin=False, range=[0, max_valor*1.42]
+                    ),
+                    yaxis=dict(
+                        title="", type="category", automargin=False,
+                        categoryorder="array", categoryarray=unidades,
+                        tickmode="array", tickvals=unidades, ticktext=rotulos,
+                        tickfont=dict(size=13, color="#455A64", family="Arial, sans-serif")
+                    )
+                )
+                return figura
+
             g1, g2 = st.columns(2)
 
             with g1:
                 st.markdown(
-                    f'<div class="chart-title">Top 10 {rotulo_comb} | Maior Custo de Combustível no Mês</div>',
+                    f'<div class="chart-title" style="min-height:56px;align-items:flex-start;">Top 10 {rotulo_comb} | Maior Custo de Combustível no Mês</div>',
                     unsafe_allow_html=True
                 )
                 rank_mes = (
@@ -2931,24 +2967,14 @@ else:
                         textfont=dict(size=13, color="#263238"),
                         cliponaxis=False
                     )
-                    max_cm = rank_mes["Custo de combustível"].max()
-                    fig_cm.update_layout(
-                        height=480, separators=",.",
-                        paper_bgcolor="rgba(0,0,0,0)",
-                        plot_bgcolor="rgba(0,0,0,0)",
-                        margin=dict(r=150, l=12, t=10, b=5),
-                        font=dict(family='Arial, sans-serif', size=13, color='#455A64'),
-                        showlegend=False,
-                        xaxis=dict(showticklabels=False, showgrid=False, zeroline=False, range=[0, max_cm*1.42]),
-                        yaxis=dict(title="", automargin=True, tickfont=dict(size=13, color="#455A64", family="Arial, sans-serif"))
-                    )
+                    layout_rank_comb(fig_cm, rank_mes)
                     st.plotly_chart(fig_cm, use_container_width=True, config={"displayModeBar": False})
                 else:
                     st.info("Sem custo de combustível no mês para esta seleção.")
 
             with g2:
                 st.markdown(
-                    f'<div class="chart-title">Top 10 {rotulo_comb} | Maior Custo de Combustível Acumulado</div>',
+                    f'<div class="chart-title" style="min-height:56px;align-items:flex-start;">Top 10 {rotulo_comb} | Maior Custo de Combustível Acumulado</div>',
                     unsafe_allow_html=True
                 )
                 rank_ac = (
@@ -2977,17 +3003,7 @@ else:
                             "<b>%{y}</b><br>Custo acumulado: R$ %{x:,.2f}<extra></extra>"
                         )
                     ))
-                    max_ca = rank_ac["Custo de combustível"].max()
-                    fig_ca.update_layout(
-                        height=480, separators=",.",
-                        paper_bgcolor="rgba(0,0,0,0)",
-                        plot_bgcolor="rgba(0,0,0,0)",
-                        margin=dict(r=150, l=12, t=10, b=5),
-                        font=dict(family='Arial, sans-serif', size=13, color='#455A64'),
-                        showlegend=False,
-                        xaxis=dict(showticklabels=False, showgrid=False, zeroline=False, range=[0, max_ca*1.42]),
-                        yaxis=dict(title="", automargin=True, tickfont=dict(size=13, color="#455A64", family="Arial, sans-serif"))
-                    )
+                    layout_rank_comb(fig_ca, rank_ac)
                     st.plotly_chart(fig_ca, use_container_width=True, config={"displayModeBar": False})
                 else:
                     st.info("Sem custo acumulado de combustível para esta seleção.")
