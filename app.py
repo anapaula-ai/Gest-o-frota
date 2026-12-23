@@ -1136,6 +1136,7 @@ else:
         .sidebar-filter-title {
             border-top: 1px solid #D7E0EA;
             padding-top: 16px;
+            padding-bottom: 12px;
             margin: 30px 0 0;
             color: #1A237E !important;
             font-size: 14px;
