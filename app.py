@@ -2169,24 +2169,6 @@ else:
                 qtd_aq_ano = len(df_aq_ano)
                 valor_aq_ano = df_aq_ano["Valor"].sum()
 
-                # A consulta usa a mesma fonte e a mesma seleção institucional
-                # dos indicadores de aquisição, sem alterar quantidades ou valores.
-                def placas_aquisicao(dados):
-                    placas = dados["Placa"].fillna("").astype(str).str.strip().str.upper()
-                    placas = placas[~placas.isin(["", "NAN", "NONE", "0", "0.0", "-", "—"])]
-                    return sorted(placas.tolist())
-
-                def tooltip_aquisicao(dados, ano):
-                    placas = placas_aquisicao(dados)
-                    linhas = [f"Placas adquiridas em {ano}"]
-                    if placas:
-                        linhas.extend("  ·  ".join(placas[i:i+4]) for i in range(0, len(placas), 4))
-                    else:
-                        linhas.append("Nenhuma placa informada para este ano.")
-                    return "&#10;".join(html.escape(linha, quote=True) for linha in linhas)
-
-                tooltip_aq_ano = tooltip_aquisicao(df_aq_ano, ano_sel)
-
                 # Prepara os dados históricos para a tabela
                 df_hist_aq = df_aq_filtered.groupby("Ano da aquisição").agg(
                     Qtd=("Placa", "count"),
@@ -2197,12 +2179,10 @@ else:
                 if not df_hist_aq.empty:
                     for _, r in df_hist_aq.iterrows():
                         ano_aq = int(r["Ano da aquisição"]) if pd.notna(r["Ano da aquisição"]) else "N/I"
-                        dados_aq_hist = df_aq_filtered[df_aq_filtered["Ano da aquisição"] == r["Ano da aquisição"]]
-                        tooltip_aq_hist = tooltip_aquisicao(dados_aq_hist, ano_aq)
                         linhas_aq.append(
                             "<tr>"
                             f"<td class='rx-left'><b>{ano_aq}</b></td>"
-                            f"<td class='rx-num'><span class='aq-placas-hover' title='{tooltip_aq_hist}'>{int(r['Qtd'])} veículos</span></td>"
+                            f"<td class='rx-num'>{int(r['Qtd'])} veículos</td>"
                             f"<td class='rx-num rx-total'>{fmt_br(r['Valor'], True)}</td>"
                             "</tr>"
                         )
@@ -2235,15 +2215,6 @@ else:
     max-height: 170px;
     overflow-y: auto;
 }}
-/* Tooltip nativo: não fica cortado pela rolagem da tabela. */
-.aq-placas-hover {{
-    cursor: help;
-    text-decoration: underline dotted #90A4AE;
-    text-underline-offset: 3px;
-}}
-.aq-grid .metric-value.aq-placas-hover {{
-    align-self: flex-start;
-}}
 @media (max-width: 1000px) {{
     .aq-grid {{ grid-template-columns: 1fr; }}
 }}
@@ -2251,7 +2222,7 @@ else:
 <div class="aq-grid">
     <div class="metric-container">
         <div class="metric-label">VEÍCULOS ADQUIRIDOS</div>
-        <div class="metric-value aq-placas-hover" title="{tooltip_aq_ano}">{fmt_br(qtd_aq_ano)}</div>
+        <div class="metric-value">{fmt_br(qtd_aq_ano)}</div>
         <div class="metric-subtext">No ano de {ano_sel}</div>
         <div class="trend-container"></div>
     </div>
