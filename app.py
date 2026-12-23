@@ -1401,7 +1401,9 @@ else:
         prog_html = ""
         if progress is not None:
             prog_color = "bg-alert" if progress > 100 else "bg-normal"
-            prog_html = f'<div class="progress-bg"><div class="progress-fill {prog_color}" style="width: {min(progress, 100)}%;"></div></div><div style="font-size: 13px; color: #455A64; margin-top: 6px; font-weight: 500;">{progress_text}</div>'
+            prog_html = f'<div class="progress-bg"><div class="progress-fill {prog_color}" style="width: {min(progress, 100)}%;"></div></div>'
+            if progress_text:
+                prog_html += f'<div style="font-size: 13px; color: #455A64; margin-top: 6px; font-weight: 500;">{progress_text}</div>'
         
         html_card = f"""
     <div class="metric-container {extra_class}">
@@ -1934,8 +1936,7 @@ else:
                         "🎯 EXECUÇÃO ORÇAMENTÁRIA",
                         f"{perc_global:.1f}%",
                         f"Orçamento: <b>{fmt_br(orcamento_total_global, True)}</b>",
-                        progress=perc_global,
-                        progress_text=f"Saldo: {fmt_br(saldo_global, True)}"
+                        progress=perc_global
                     )
                 else:
                     draw_card(
@@ -2061,12 +2062,10 @@ else:
                             <div class="inst-progress-wrap">
                                 <div class="inst-progress-head">
                                     <div class="inst-progress-title">Execução do orçamento</div>
-                                    <div class="inst-progress-value">{exec_inst:.1f}%</div>
                                 </div>
                                 <div class="inst-progress">
                                     <div style="width:{min(max(exec_inst, 0), 100):.1f}%;background:{'#C62828' if exec_inst >= 100 else '#F9A825' if exec_inst >= 85 else '#1A237E'};"></div>
                                 </div>
-                                <div class="inst-progress-caption">{fmt_br(custo_inst, True)} de {fmt_br(orc_inst, True)}</div>
                             </div>
                         </div>
                         """,
@@ -2164,7 +2163,6 @@ else:
 
                 st.markdown('<div class="exec-divider"></div>', unsafe_allow_html=True)
                 st.markdown('<div class="exec-section-title">📦 Aquisições de Veículos</div>', unsafe_allow_html=True)
-                st.markdown('<div class="exec-section-subtitle">Investimentos em renovação e ampliação da frota.</div>', unsafe_allow_html=True)
 
                 df_aq_ano = df_aq_filtered[df_aq_filtered["Ano da aquisição"] == ano_sel]
                 qtd_aq_ano = len(df_aq_ano)
@@ -2396,7 +2394,7 @@ else:
 
             with col_manut_rank:
                 st.markdown(
-                    '<div class="exec-section-title compact" style="margin-bottom:9px;">🔧 Veículos com Maior Custo de Manutenção | 2026</div>',
+                    f'<div class="exec-section-title compact" style="margin-bottom:9px;">🔧 Veículos com Maior Custo de Manutenção | {ano_sel}</div>',
                     unsafe_allow_html=True
                 )
 
