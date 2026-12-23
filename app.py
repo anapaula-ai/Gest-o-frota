@@ -1834,7 +1834,8 @@ else:
             km_total_global = df_fin_exec["Quilometragem"].sum()
             qtd_frota = df_frota_atual["Frota_ID"].nunique() if not df_frota_atual.empty else 0
             # Classificação patrimonial compartilhada; não é utilizada para excluir custos.
-            placas_terceirizadas = {"NSQ5D23", "RVF9D48", "OZI8D59"}
+            # RFV9D48 é o identificador cadastrado na base de Mirangaba.
+            placas_terceirizadas = {"NSQ5D23", "RFV9D48", "OZI8D59"}
 
             def eh_terceirizado(placa):
                 texto = str(placa).strip().upper()
