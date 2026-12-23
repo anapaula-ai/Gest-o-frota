@@ -445,44 +445,44 @@ st.markdown("""
         font-weight:850;
         margin:0;
     }
-    .inst-frota{
-        color:#14206F !important;
-        font-size:14px;
-        font-weight:850;
-        background:#F2F5FA;
-        border:1px solid #E0E6EF;
-        border-radius:999px;
-        padding:6px 10px;
-        white-space:nowrap;
-    }
+    /* Comparativo: 4 indicadores financeiros + 4 indicadores de frota. */
     .inst-grid{
         display:grid;
-        grid-template-columns:repeat(12,minmax(0,1fr));
+        grid-template-columns:repeat(4,minmax(0,1fr));
+        grid-auto-rows:1fr;
+        align-items:stretch;
         gap:10px;
     }
-    .inst-grid > .inst-item{grid-column:span 3;}
-    .inst-grid > .inst-item:nth-child(n+5){grid-column:span 4;}
     .inst-item{
         background:#FAFCFF;
         border:1px solid #EEF2F6;
         border-radius:9px;
-        padding:10px 11px;
-        min-height:67px;
+        padding:12px;
+        min-height:84px;
+        box-sizing:border-box;
+        min-width:0;
+        display:flex;
+        flex-direction:column;
+        justify-content:flex-start;
     }
     .inst-lbl{
         color:#60758A !important;
         font-size:12.5px;
         font-weight:800;
         text-transform:uppercase;
-        line-height:1.2;
+        line-height:1.25;
+        min-height:2.5em;
+        display:flex;
+        align-items:center;
     }
     .inst-val{
         color:#14206F !important;
-        font-size:15px;
+        font-size:16px;
         font-weight:850;
         margin-top:6px;
         line-height:1.2;
-        white-space:nowrap;
+        white-space:normal;
+        overflow-wrap:anywhere;
     }
     .inst-progress-wrap{
         margin-top:13px;
@@ -524,8 +524,6 @@ st.markdown("""
     }
     @media(max-width:760px){
         .inst-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
-        .inst-grid > .inst-item,.inst-grid > .inst-item:nth-child(n+5){grid-column:span 1;}
-        .inst-grid > .inst-item:last-child{grid-column:1/-1;}
         .inst-val{white-space:normal;overflow-wrap:anywhere;}
     }
     .exec-list{background:#fff;border:1px solid #DCE4EC;border-radius:12px;overflow:hidden;box-shadow:0 3px 10px rgba(26,35,126,.04)}
@@ -1232,7 +1230,6 @@ else:
             box-sizing:border-box;
         }
         .inst-head { flex-wrap:wrap; }
-        .inst-frota { white-space:normal; }
         .inst-val { white-space:normal; }
         .chart-title, .rx-section-title, .exec-section-title {
             height:auto;
@@ -1325,10 +1322,11 @@ else:
                 flex:1 1 100% !important;
                 width:100% !important;
             }
-            .inst-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-            .inst-grid > .inst-item, .inst-grid > .inst-item:nth-child(n+5) { grid-column:span 1; }
-            .inst-grid > .inst-item:last-child { grid-column:1/-1; }
             .odonto-summary, .health-summary, .attention-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+        }
+        /* Mantém as 4 colunas sempre que há largura útil suficiente para os valores. */
+        @container painel (max-width:800px) {
+            .inst-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
         }
         @container painel (max-width:560px) {
             [data-testid="stHorizontalBlock"] {
@@ -1346,7 +1344,7 @@ else:
             .fleet-highlight-row .fleet-value { grid-column:3; grid-row:1; }
             .inst-card { padding:12px; }
             .inst-grid { grid-template-columns:1fr; }
-            .inst-grid > .inst-item { grid-column:1/-1 !important; }
+            .inst-lbl { min-height:0; }
         }
         </style>
         """,
@@ -1840,8 +1838,16 @@ else:
 
             def eh_terceirizado(placa):
                 texto = str(placa).strip().upper()
+                # Preserva a identificação anterior pela placa no final do cadastro.
                 placa_fisica = re.search(r"([A-Z]{3})\s*-?\s*([0-9][A-Z0-9][0-9]{2})$", texto)
-                return bool(placa_fisica and "".join(placa_fisica.groups()) in placas_terceirizadas)
+                if placa_fisica and "".join(placa_fisica.groups()) in placas_terceirizadas:
+                    return True
+                # Também reconhece a placa física como identificador isolado no texto,
+                # inclusive entre parênteses ou seguido de uma observação.
+                return any(
+                    "".join(m.groups()) in placas_terceirizadas
+                    for m in re.finditer(r"(?<![A-Z0-9])([A-Z]{3})\s*-?\s*([0-9][A-Z0-9][0-9]{2})(?![A-Z0-9])", texto)
+                )
 
             # Indicador operacional: inclui próprios e terceirizados; exclui reboques e alugados.
             qtd_frota_operacional_motorizada = (
@@ -2039,13 +2045,13 @@ else:
                         <div class="inst-card">
                             <div class="inst-head">
                                 <div class="inst-name">{inst_comp}</div>
-                                <div class="inst-frota">🚙 {fmt_br(qtd_inst)} veículos cadastrados</div>
                             </div>
                             <div class="inst-grid">
                                 <div class="inst-item"><div class="inst-lbl">Orçamento anual</div><div class="inst-val">{fmt_br(orc_inst, True)}</div></div>
                                 <div class="inst-item"><div class="inst-lbl">Custo acumulado</div><div class="inst-val">{fmt_br(custo_inst, True)}</div></div>
                                 <div class="inst-item"><div class="inst-lbl">Execução</div><div class="inst-val">{exec_inst:.1f}%</div></div>
                                 <div class="inst-item"><div class="inst-lbl">Saldo</div><div class="inst-val">{fmt_br(saldo_inst, True)}</div></div>
+                                <div class="inst-item"><div class="inst-lbl">Veículos cadastrados</div><div class="inst-val">{fmt_br(qtd_inst)}</div></div>
                                 <div class="inst-item"><div class="inst-lbl">Custo médio / veículo</div><div class="inst-val">{fmt_br(custo_medio_inst, True) if qtd_inst > 0 else "—"}</div></div>
                                 <div class="inst-item"><div class="inst-lbl">KM no mês</div><div class="inst-val">{fmt_km(km_inst_mes, True)}</div></div>
                                 <div class="inst-item"><div class="inst-lbl">KM acumulado no ano</div><div class="inst-val">{fmt_km(km_inst_acum, True)}</div></div>
