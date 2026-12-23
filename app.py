@@ -1846,7 +1846,7 @@ else:
             # Exibido somente na visão consolidada ("TODAS").
             # ==========================================================
             if inst_sel == "TODAS":
-                st.markdown('<div class="exec-section-title compact">🏢 Comparativo Institucional | AMES × IAV</div>', unsafe_allow_html=True)
+                st.markdown('<div class="exec-section-title compact" style="margin-top:24px;">🏢 Comparativo Institucional | AMES × IAV</div>', unsafe_allow_html=True)
                 for inst_comp in ["AMES", "IAV"]:
                     df_inst_fin = df_fin_exec[
                         df_fin_exec["Instituição"].astype(str).str.strip().str.upper() == inst_comp
