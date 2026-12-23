@@ -3693,7 +3693,7 @@ else:
                         anterior = valor
                     df_resumo_mensal_rx["Vs mês anterior"] = variacoes
 
-                st.markdown('<div class="rx-section-title" style="min-height:40px;">1. Evolução Mensal da Unidade</div>', unsafe_allow_html=True)
+                st.markdown('<div class="rx-section-title" style="min-height:40px;">Evolução Mensal da Unidade</div>', unsafe_allow_html=True)
 
                 # Tabela padronizada no mesmo visual executivo do dashboard.
                 # Mantém fonte confortável (13px) e os destaques de variação.
@@ -3740,12 +3740,10 @@ else:
                     """
                     st.markdown(resumo_html, unsafe_allow_html=True)
 
-                st.markdown('<div class="final-download-gap"></div>', unsafe_allow_html=True)
-
                 # ============================================================
-                # 2) DETALHAMENTO DAS PLACAS
+                # DETALHAMENTO DAS PLACAS — apenas para o relatório CSV.
+                # A tabela de veículos não é mais exibida na página do Raio-X.
                 # ============================================================
-                st.markdown('<div class="rx-section-title" style="min-height:40px;">2. Detalhamento dos Veículos</div>', unsafe_allow_html=True)
                 df_veic_acum_rx = df_rx_acum[
                     df_rx_acum["Placa"].astype(str).str.fullmatch(
                         r"[A-Z0-9]{7}", case=False, na=False
@@ -3796,43 +3794,7 @@ else:
                         "Manutenção Total", ascending=False
                     )
 
-                # Detalhamento padronizado com cabeçalho azul e rolagem horizontal.
-                # A fonte permanece em 13px para não perder legibilidade.
-                if not df_placas_rx.empty:
-                    cabecalhos_placas = ["Placa"]
-                    for m in meses_ordem_rx:
-                        cabecalhos_placas.extend([f"KM | {m}", f"Manutenção | {m}"])
-                    cabecalhos_placas.extend(["KM Total", "Manutenção Total"])
-
-                    th_placas = "".join(
-                        f"<th>{html.escape(str(col))}</th>" for col in cabecalhos_placas
-                    )
-
-                    linhas_placas_html = []
-                    for _, r in df_placas_rx.iterrows():
-                        celulas = [f"<td class='rx-left rx-placa'>{html.escape(str(r['Placa']))}</td>"]
-                        for m in meses_ordem_rx:
-                            celulas.append(f"<td class='rx-num'>{fmt_br(r[f'KM | {m}'])}</td>")
-                            celulas.append(f"<td class='rx-num'>{fmt_br(r[f'Manutenção | {m}'], True)}</td>")
-                        celulas.append(f"<td class='rx-num rx-total'>{fmt_br(r['KM Total'])}</td>")
-                        celulas.append(f"<td class='rx-num rx-total'>{fmt_br(r['Manutenção Total'], True)}</td>")
-                        linhas_placas_html.append("<tr>" + "".join(celulas) + "</tr>")
-
-                    placas_html = f"""
-                    <div class="rx-table-card rx-detail-card">
-                        <div class="rx-table-scroll rx-detail-scroll">
-                            <table class="rx-table rx-table-detalhe">
-                                <thead><tr>{th_placas}</tr></thead>
-                                <tbody>{''.join(linhas_placas_html)}</tbody>
-                            </table>
-                        </div>
-                    </div>
-                    """
-                    st.markdown(placas_html, unsafe_allow_html=True)
-                else:
-                    st.info("Sem placas físicas para detalhar nesta seleção.")
-
-                # Espaço visual entre o detalhamento dos veículos e o botão de download.
+                # Espaço visual entre a evolução mensal e o botão de download.
                 st.markdown('<div class="rx-download-spacer"></div>', unsafe_allow_html=True)
 
                 # ============================================================
