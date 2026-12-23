@@ -640,10 +640,7 @@ st.markdown("""
     .km-table-base{color:#263238 !important;font-size:14.5px;font-weight:650;}
 
     /* Acabamento visual — Frota, IPVA & Doc */
-    .frota-subtitle{color:#607D8B !important;font-size:12.5px;font-weight:550;line-height:1.45;margin:-3px 0 16px 0;}
     .frota-section-gap{height:10px;}
-    .frota-relacao-heading .manut-section-title{margin:8px 0 6px 0;}
-    .frota-relacao-heading .frota-subtitle{margin:0 0 8px 0;}
     .frota-divider{border-top:1px solid #DCE4EC;margin:18px 0 18px 0;}
     .ipva-resumo{color:#455A64 !important;font-size:12.5px;font-weight:600;line-height:1.45;margin:5px 0 12px 0;}
 
@@ -957,8 +954,7 @@ st.markdown("""
     .exec-section-subtitle,
     .rx-page-subtitle,
     .rx-section-note,
-    .km-section-subtitle,
-    .frota-subtitle {
+    .km-section-subtitle {
         font-size:13px !important;
         font-weight:600 !important;
         line-height:1.45 !important;
@@ -3923,12 +3919,7 @@ else:
 
         with tab_frota:
             # ================= RELAÇÃO DA FROTA =================
-            st.markdown(
-                '<div class="frota-relacao-heading">'
-                f'<div class="manut-section-title">📋 Relação da Frota | {ano_sel}</div>'
-                '</div>',
-                unsafe_allow_html=True
-            )
+            st.markdown(f'<div class="manut-section-title">📋 Relação da Frota | {ano_sel}</div>', unsafe_allow_html=True)
             
             # Usa o mesmo cadastro e o mesmo vínculo por unidade da Visão Geral.
             # A relação completa continua incluindo reboques, alugados e terceirizados.
@@ -4087,7 +4078,6 @@ else:
 
             # ================= VEÍCULOS & IPVA =================
             st.markdown('<div class="manut-section-title">📅 Estimativas de IPVA e Dados de Veículos</div>', unsafe_allow_html=True)
-            st.markdown('<div class="frota-subtitle">Consulta histórica de estimativas de IPVA e dados cadastrais dos veículos.</div>', unsafe_allow_html=True)
 
             df_ipva = load_ipva_data()
             
