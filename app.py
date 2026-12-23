@@ -11,7 +11,7 @@ import unicodedata
 # ==========================================
 # 1. CONFIGURAÇÃO DA PÁGINA
 # ==========================================
-st.set_page_config(page_title="Logística", layout="wide")
+st.set_page_config(page_title="Logística", layout="wide", initial_sidebar_state="expanded")
 
 # ==========================================
 # 2. TELA DE LOGIN E SEGURANÇA
@@ -1019,6 +1019,14 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 if not st.session_state["autenticado"]:
+    # A barra de filtros só aparece depois da autenticação.
+    st.markdown("""
+        <style>
+        [data-testid="stSidebar"],
+        [data-testid="collapsedControl"],
+        [data-testid="stSidebarCollapsedControl"] { display:none !important; }
+        </style>
+    """, unsafe_allow_html=True)
     st.markdown("<br><br>", unsafe_allow_html=True)
     col1, col2, col3 = st.columns([1, 1.5, 1])
     with col2:
@@ -1040,22 +1048,37 @@ if not st.session_state["autenticado"]:
         st.markdown("</div>", unsafe_allow_html=True)
 
 else:
-    # Versão de teste expandida: sidebar ocultada para liberar toda a largura útil.
+    # Layout com filtros laterais nativos e área principal responsiva.
     st.markdown(
         """
         <style>
-        [data-testid="stSidebar"],
-        [data-testid="collapsedControl"] {
-            display: none !important;
+        /* Sidebar recolhível: não substitui nem oculta os controles nativos do Streamlit. */
+        @media (min-width: 769px) {
+            [data-testid="stSidebar"][aria-expanded="true"] {
+                width: 240px !important;
+                min-width: 240px !important;
+                max-width: 240px !important;
+            }
         }
-        [data-testid="stAppViewContainer"] .main {
-            margin-left: 0 !important;
+        [data-testid="stSidebar"] {
+            background: #F4F8FD !important;
+            border-right: 1px solid #D7E0EA !important;
         }
-        .block-container {
+        [data-testid="stSidebarUserContent"] {
+            padding: 1rem .9rem 1.25rem !important;
+        }
+        [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
+            gap: .8rem;
+        }
+        :is([data-testid="stMainBlockContainer"], .main .block-container) {
+            width: 100% !important;
             max-width: 100% !important;
-            padding-left: 2rem !important;
-            padding-right: 2rem !important;
-            padding-top: 2.2rem !important;
+            padding-left: clamp(1rem, 2vw, 2rem) !important;
+            padding-right: clamp(1rem, 2vw, 2rem) !important;
+            padding-top: 2.5rem !important;
+            padding-bottom: 2rem !important;
+            box-sizing: border-box;
+            container: painel / inline-size;
         }
         .brand-wrap {
             display:flex;
@@ -1096,7 +1119,7 @@ else:
         }
         .brand-title {
             font-family:Arial, sans-serif !important;
-            font-size:28px !important;
+            font-size:24px !important;
             line-height:1.0 !important;
             font-weight:900 !important;
             color:#1A237E !important;
@@ -1112,8 +1135,29 @@ else:
             letter-spacing:.1px;
             margin-top:3px;
         }
-        .topo-saida-spacer {
-            height: 0px;
+        .sidebar-filter-title {
+            border-top: 1px solid #D7E0EA;
+            padding-top: 16px;
+            margin: 10px 0 0;
+            color: #1A237E !important;
+            font-size: 14px;
+            font-weight: 850;
+        }
+        .sidebar-footer {
+            border-top:1px solid #D7E0EA;
+            margin: 16px 0 0;
+            padding-top: 6px;
+        }
+        [data-testid="stSidebar"] [data-testid="stButton"] button {
+            min-height:40px;
+            background:#FFFFFF;
+            border:1px solid #CFD8DC;
+            border-radius:8px;
+            font-weight:700;
+        }
+        [data-testid="stSidebar"] [data-testid="stButton"] button:hover {
+            background:#E3F2FD;
+            border-color:#90CAF9;
         }
         div[data-testid="stSelectbox"] {
             margin-bottom: 0 !important;
@@ -1128,57 +1172,188 @@ else:
             min-height: 38px !important;
         }
 
-        /* Barra executiva de filtros */
-        .filter-bar-title {
-            display:flex;
-            align-items:center;
-            gap:8px;
-            color:#1A237E !important;
-            font-size:14px !important;
-            font-weight:850 !important;
-            letter-spacing:.1px;
-            margin:0 0 2px 0;
-        }
-        .filter-bar-subtitle {
-            color:#78909C !important;
-            font-size:11.5px !important;
-            font-weight:550 !important;
-            margin:0 0 8px 0;
-        }
-        div[data-testid="stVerticalBlockBorderWrapper"] {
-            background:linear-gradient(180deg,#FFFFFF 0%,#FCFDFF 100%) !important;
-            border:1px solid #D7E0EA !important;
-            border-top:3px solid #1A237E !important;
-            border-radius:13px !important;
-            box-shadow:0 3px 10px rgba(26,35,126,.045) !important;
-        }
-        div[data-testid="stVerticalBlockBorderWrapper"] > div {
-            padding:12px 15px 10px 15px !important;
-        }
-        div[data-testid="stVerticalBlockBorderWrapper"] div[data-testid="stSelectbox"] label p {
+        /* Aparência dos filtros laterais, sem afetar os filtros específicos das abas. */
+        [data-testid="stSidebar"] div[data-testid="stSelectbox"] label p {
             color:#455A64 !important;
             font-size:12.5px !important;
             font-weight:800 !important;
             margin-bottom:4px !important;
         }
-        div[data-testid="stVerticalBlockBorderWrapper"] div[data-baseweb="select"] > div {
-            background:#F9FBFD !important;
+        [data-testid="stSidebar"] div[data-baseweb="select"] > div {
+            background:#FFFFFF !important;
             border-color:#D7E0EA !important;
             border-radius:8px !important;
             min-height:40px !important;
             box-shadow:none !important;
         }
-        div[data-testid="stVerticalBlockBorderWrapper"] div[data-baseweb="select"] > div:hover {
+        [data-testid="stSidebar"] div[data-baseweb="select"] > div:hover {
             border-color:#90CAF9 !important;
-            background:#FFFFFF !important;
+        }
+        [data-testid="stSidebar"] div[data-baseweb="select"] {
+            min-width:0;
+        }
+
+        /* Garante que o layout responda à largura útil, não à largura da janela. */
+        :is([data-testid="stColumn"], [data-testid="column"]) {
+            min-width:0 !important;
+        }
+        .metric-container {
+            box-sizing:border-box;
+            min-width:0;
+            padding:16px 14px 14px;
+            min-height:172px;
+            overflow:visible;
+        }
+        /* Cards da mesma linha crescem juntos, inclusive os que têm barra de progresso. */
+        [data-testid="stHorizontalBlock"]:has(> :is([data-testid="stColumn"], [data-testid="column"]) .metric-container) {
+            align-items:stretch !important;
+        }
+        :is([data-testid="stColumn"], [data-testid="column"]) :is([data-testid="stVerticalBlock"], [data-testid="stElementContainer"], .element-container, [data-testid="stMarkdown"], [data-testid="stMarkdownContainer"]):has(.metric-container) {
+            display:flex;
+            flex-direction:column;
+            flex:1 1 auto;
+            min-width:0;
+        }
+        :is([data-testid="stColumn"], [data-testid="column"]) .metric-container {
+            flex:1 1 auto;
+        }
+        .metric-value {
+            font-size:21px;
+            line-height:1.2;
+            overflow-wrap:anywhere;
+            min-width:0;
+        }
+        .metric-label, .metric-subtext, .inst-lbl, .inst-val,
+        .raiox-label, .raiox-value {
+            overflow-wrap:anywhere;
+        }
+        .inst-card, .inst-item, .fleet-highlight-row, .aq-grid > * {
+            min-width:0;
+            box-sizing:border-box;
+        }
+        .inst-head { flex-wrap:wrap; }
+        .inst-frota { white-space:normal; }
+        .inst-val { white-space:normal; }
+        .chart-title, .rx-section-title, .exec-section-title {
+            height:auto;
+            min-height:44px;
+            line-height:1.25 !important;
+            overflow-wrap:anywhere;
+        }
+        .exec-section-title.compact { min-height:0; }
+        .fleet-highlight-row {
+            grid-template-columns:26px minmax(70px,.8fr) minmax(0,1.4fr) minmax(105px,auto);
+            gap:8px;
+            padding:10px 12px;
+        }
+        .fleet-highlight-row > div { min-width:0; }
+        .fleet-unit { overflow-wrap:anywhere; }
+        .fleet-value { font-size:13px; }
+        .km-table-header, .km-table-row { min-width:365px; }
+        .km-table-scroll { overflow:auto; }
+        .km-table-base { overflow-wrap:anywhere; }
+        .rx-table-card, .frota-table-list, .ipva-table-list, .health-list,
+        .km-table-list, .fleet-highlight-list { width:100%; max-width:100%; box-sizing:border-box; }
+        .health-scroll { overflow:auto; }
+        .health-header, .health-row {
+            min-width:1100px;
+            box-sizing:border-box;
+            grid-template-columns: 90px minmax(150px,1.3fr) 100px 76px 118px 100px 104px minmax(175px,1.2fr);
+        }
+        .health-unit { overflow-wrap:anywhere; }
+        .ipva-table-header, .ipva-table-row {
+            min-width:980px;
+            box-sizing:border-box;
+            grid-template-columns:.8fr .72fr .72fr 2fr .9fr 1fr .7fr .95fr;
+        }
+        .ipva-table-header {
+            position:sticky;
+            top:0;
+            z-index:2;
+        }
+        .ipva-table-header > div { overflow-wrap:anywhere; }
+
+        /* Charts com largura nativa; evita cortes ao recolher/abrir a barra. */
+        [data-testid="stPlotlyChart"], [data-testid="stDataFrame"] {
+            min-width:0;
+            max-width:100%;
+        }
+        div[data-testid="stTabs"] [role="tablist"] { gap:10px !important; }
+        div[data-testid="stTabs"] [role="tab"] {
+            flex:0 0 calc(25% - 7.5px) !important;
+            width:calc(25% - 7.5px) !important;
+            max-width:calc(25% - 7.5px) !important;
+            min-height:48px !important;
+        }
+        div[data-testid="stTabs"] [role="tab"] p { overflow-wrap:anywhere; }
+
+        /* Em telas usuais, os gráficos e rankings mantêm sua leitura completa.
+           Em área útil menor, gráficos lado a lado passam para uma coluna. */
+        @container painel (max-width:1120px) {
+            [data-testid="stHorizontalBlock"]:has(> :is([data-testid="stColumn"], [data-testid="column"]) [data-testid="stPlotlyChart"]) {
+                flex-wrap:wrap !important;
+            }
+            [data-testid="stHorizontalBlock"]:has(> :is([data-testid="stColumn"], [data-testid="column"]) [data-testid="stPlotlyChart"]) > :is([data-testid="stColumn"], [data-testid="column"]) {
+                flex:1 1 100% !important;
+                width:100% !important;
+            }
+            .aq-grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+            .aq-grid > .rx-table-card { grid-column:1/-1; }
+        }
+        @container painel (min-width:921px) {
+            [data-testid="stHorizontalBlock"]:has(.fleet-highlight-list) .exec-section-title.compact {
+                min-height:46px;
+            }
+        }
+        @container painel (max-width:920px) {
+            div[data-testid="stTabs"] [role="tab"] {
+                flex:0 0 calc(50% - 5px) !important;
+                width:calc(50% - 5px) !important;
+                max-width:calc(50% - 5px) !important;
+            }
+            [data-testid="stHorizontalBlock"]:has(> :is([data-testid="stColumn"], [data-testid="column"]) .metric-container) {
+                flex-wrap:wrap !important;
+            }
+            [data-testid="stHorizontalBlock"]:has(> :is([data-testid="stColumn"], [data-testid="column"]) .metric-container) > :is([data-testid="stColumn"], [data-testid="column"]) {
+                flex:1 1 calc(50% - .5rem) !important;
+                width:calc(50% - .5rem) !important;
+            }
+            [data-testid="stHorizontalBlock"]:has(> :is([data-testid="stColumn"], [data-testid="column"]) .fleet-highlight-list) {
+                flex-wrap:wrap !important;
+            }
+            [data-testid="stHorizontalBlock"]:has(> :is([data-testid="stColumn"], [data-testid="column"]) .fleet-highlight-list) > :is([data-testid="stColumn"], [data-testid="column"]) {
+                flex:1 1 100% !important;
+                width:100% !important;
+            }
+            .inst-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+            .inst-grid > .inst-item, .inst-grid > .inst-item:nth-child(n+5) { grid-column:span 1; }
+            .inst-grid > .inst-item:last-child { grid-column:1/-1; }
+            .odonto-summary, .health-summary, .attention-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+        }
+        @container painel (max-width:560px) {
+            [data-testid="stHorizontalBlock"] {
+                flex-wrap:wrap !important;
+            }
+            [data-testid="stHorizontalBlock"] > :is([data-testid="stColumn"], [data-testid="column"]),
+            [data-testid="stHorizontalBlock"]:has(> :is([data-testid="stColumn"], [data-testid="column"]) .metric-container) > :is([data-testid="stColumn"], [data-testid="column"]) {
+                flex:1 1 100% !important;
+                width:100% !important;
+            }
+            .metric-container { min-height:145px; }
+            .aq-grid, .health-summary, .attention-summary, .odonto-summary { grid-template-columns:1fr !important; }
+            .fleet-highlight-row { grid-template-columns:25px minmax(0,1fr) auto; }
+            .fleet-highlight-row .fleet-unit { grid-column:2 / -1; grid-row:2; }
+            .fleet-highlight-row .fleet-value { grid-column:3; grid-row:1; }
+            .inst-card { padding:12px; }
+            .inst-grid { grid-template-columns:1fr; }
+            .inst-grid > .inst-item { grid-column:1/-1 !important; }
         }
         </style>
         """,
         unsafe_allow_html=True
     )
 
-    topo_logo, topo_saida = st.columns([8.8, 1.2], gap="small")
-    with topo_logo:
+    with st.sidebar:
         st.markdown(
             """
             <div class="brand-wrap">
@@ -1194,13 +1369,12 @@ else:
             """,
             unsafe_allow_html=True
         )
-    with topo_saida:
-        st.markdown('<div style="height:5px;"></div>', unsafe_allow_html=True)
-        if st.button("🔒 Sair", use_container_width=True):
-            st.session_state["autenticado"] = False
-            st.rerun()
-
-    st.markdown('<div style="height:3px;"></div>', unsafe_allow_html=True)
+    def sidebar_saida():
+        with st.sidebar:
+            st.markdown('<div class="sidebar-footer"></div>', unsafe_allow_html=True)
+            if st.button("🔒 Sair", use_container_width=True):
+                st.session_state["autenticado"] = False
+                st.rerun()
 
     ESTILO_TEXTO = dict(size=13, color='#333333', family="Arial, sans-serif")
 
@@ -1447,29 +1621,24 @@ else:
 
     if not df.empty:
         # ==========================================================
-        # FILTROS GLOBAIS NO TOPO — BARRA EXECUTIVA
+        # FILTROS GLOBAIS NA BARRA LATERAL
         # ==========================================================
-        with st.container(border=True):
-            col_f_ano, col_f_inst, col_f_cc, col_f_mes = st.columns(
-                [0.72, 1.05, 1.85, 1.18], gap="small"
+        with st.sidebar:
+            st.markdown('<div class="sidebar-filter-title">Filtros</div>', unsafe_allow_html=True)
+            ano_sel = st.selectbox(
+                "📅 Ano",
+                options=sorted(df["Ano"].unique(), reverse=True),
+                key="filtro_topo_ano"
             )
-
-            with col_f_ano:
-                ano_sel = st.selectbox(
-                    "📅 Ano",
-                    options=sorted(df["Ano"].unique(), reverse=True),
-                    key="filtro_topo_ano"
-                )
 
             df_ano = df[df["Ano"] == ano_sel]
             opcoes_inst = ["TODAS"] + sorted(df_ano["Instituição"].dropna().unique())
 
-            with col_f_inst:
-                inst_sel = st.selectbox(
-                    "🏢 Instituição",
-                    options=opcoes_inst,
-                    key="filtro_topo_instituicao"
-                )
+            inst_sel = st.selectbox(
+                "🏢 Instituição",
+                options=opcoes_inst,
+                key="filtro_topo_instituicao"
+            )
 
             if inst_sel == "TODAS":
                 df_temp_inst = df_ano.copy()
@@ -1481,12 +1650,11 @@ else:
             col_cc = 'Centro de Custo' if 'Centro de Custo' in df.columns else 'Base'
             opcoes_cc = ["TODOS"] + sorted(df_temp_inst[col_cc].dropna().unique())
 
-            with col_f_cc:
-                cc_sel = st.selectbox(
-                    "📍 Centro de Custo / Base",
-                    options=opcoes_cc,
-                    key="filtro_topo_cc"
-                )
+            cc_sel = st.selectbox(
+                "📍 Centro de Custo / Base",
+                options=opcoes_cc,
+                key="filtro_topo_cc"
+            )
 
             df_base_completa = (
                 df_temp_inst.copy()
@@ -1511,19 +1679,14 @@ else:
                 )
                 lista_meses = df_meses_unicos['Mes_Nome'].tolist()
 
-            with col_f_mes:
-                mes_sel = st.selectbox(
-                    "🗓️ Mês Competência",
-                    options=lista_meses,
-                    index=len(lista_meses)-1,
-                    key="filtro_topo_mes"
-                )
+            mes_sel = st.selectbox(
+                "🗓️ Mês Competência",
+                options=lista_meses,
+                index=len(lista_meses)-1,
+                key="filtro_topo_mes"
+            )
 
-        st.markdown(
-            '<div style="height:3px;"></div>'
-            '<div style="border-top:1px solid #DCE4EC;margin:0 0 12px 0;"></div>',
-            unsafe_allow_html=True
-        )
+        sidebar_saida()
 
         df_apenas_comb = df_base[df_base["Placa"].str.startswith("COMBUSTÍVEL", na=False)]
         df_apenas_manut = df_base[~df_base["Placa"].str.startswith("COMBUSTÍVEL", na=False)]
@@ -2964,7 +3127,7 @@ else:
             seg_meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
             seg_periodo = list(range(1, mes_num_atual + 1))
             seg_nomes = [seg_meses[i - 1] for i in seg_periodo]
-            # A base completa já respeita ano, instituição e centro de custo do topo.
+            # A base completa já respeita ano, instituição e centro de custo da barra lateral.
             # Somente placas digitais iniciadas por SEGURO integram esta consulta.
             seg_mask = df_base_completa['Placa'].astype(str).str.strip().str.upper().str.startswith('SEGURO', na=False)
             seg_dados = df_base_completa.loc[seg_mask & df_base_completa['Mes_Num'].isin(seg_periodo)].copy()
@@ -4540,8 +4703,8 @@ else:
                 )
 
                 st.markdown(
-                    '<div class="ipva-table-list">' + cabecalho_ipva
-                    + '<div class="ipva-table-scroll">' + ''.join(linhas_ipva_html) + '</div>'
+                    '<div class="ipva-table-list"><div class="ipva-table-scroll">' + cabecalho_ipva
+                    + ''.join(linhas_ipva_html) + '</div>'
                     + '</div>',
                     unsafe_allow_html=True
                 )
@@ -4572,4 +4735,5 @@ else:
             st.dataframe(df_download, use_container_width=True, hide_index=True, column_config=config_cols)
 
     else:
+        sidebar_saida()
         st.warning("Verifique o link do arquivo da planilha online ou certifique-se de que os dados foram publicados.")
