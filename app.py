@@ -3926,7 +3926,6 @@ else:
             st.markdown(
                 '<div class="frota-relacao-heading">'
                 f'<div class="manut-section-title">📋 Relação da Frota | {ano_sel}</div>'
-                '<div class="frota-subtitle">Lista atualizada da frota vinculada às bases, segmentada por categoria em uma única relação.</div>'
                 '</div>',
                 unsafe_allow_html=True
             )
