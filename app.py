@@ -13,20 +13,6 @@ import unicodedata
 # ==========================================
 st.set_page_config(page_title="Logística", layout="wide", initial_sidebar_state="expanded")
 
-# ==========================================
-# 2. TELA DE LOGIN E SEGURANÇA
-# ==========================================
-# A senha agora é puxada de forma segura das configurações (secrets)
-try:
-    SENHA_ACESSO = st.secrets["senha_acesso"]
-except KeyError:
-    st.error("⚠️ Erro de configuração: A senha não foi encontrada nos secrets.")
-    st.info("Lembre-se de criar o arquivo `.streamlit/secrets.toml` localmente ou configurar nos Secrets do painel Streamlit Cloud.")
-    st.stop()
-
-if "autenticado" not in st.session_state:
-    st.session_state["autenticado"] = False
-
 # Estilo global (CSS)
 st.markdown("""
     <style>
@@ -1012,36 +998,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-if not st.session_state["autenticado"]:
-    # A barra de filtros só aparece depois da autenticação.
-    st.markdown("""
-        <style>
-        [data-testid="stSidebar"],
-        [data-testid="collapsedControl"],
-        [data-testid="stSidebarCollapsedControl"] { display:none !important; }
-        </style>
-    """, unsafe_allow_html=True)
-    st.markdown("<br><br>", unsafe_allow_html=True)
-    col1, col2, col3 = st.columns([1, 1.5, 1])
-    with col2:
-        st.markdown("""
-        <div style="background-color: white; padding: 40px; border-radius: 15px; box-shadow: 0px 4px 15px rgba(0,0,0,0.1); text-align: center;">
-            <h2 style="color: #1A237E; margin-bottom: 5px;">🏢 LOGÍSTICA</h2>
-            <p style="color: #546E7A; margin-bottom: 30px;">Acesso Restrito</p>
-        """, unsafe_allow_html=True)
-        
-        senha_digitada = st.text_input("🔑 Digite a senha para acessar:", type="password")
-        
-        if st.button("Desbloquear Painel", use_container_width=True):
-            if senha_digitada == SENHA_ACESSO:
-                st.session_state["autenticado"] = True
-                st.rerun()
-            else:
-                st.error("Senha incorreta. Tente novamente.")
-                
-        st.markdown("</div>", unsafe_allow_html=True)
-
-else:
+if True:  # Painel aberto diretamente, sem autenticação.
     # Layout com filtros laterais nativos e área principal responsiva.
     st.markdown(
         """
@@ -1364,12 +1321,6 @@ else:
             """,
             unsafe_allow_html=True
         )
-    def sidebar_saida():
-        with st.sidebar:
-            st.markdown('<div class="sidebar-footer"></div>', unsafe_allow_html=True)
-            if st.button("🔒 Sair", use_container_width=True):
-                st.session_state["autenticado"] = False
-                st.rerun()
 
     ESTILO_TEXTO = dict(size=13, color='#333333', family="Arial, sans-serif")
 
@@ -1683,7 +1634,6 @@ else:
                 key="filtro_topo_mes"
             )
 
-        sidebar_saida()
 
         df_apenas_comb = df_base[df_base["Placa"].str.startswith("COMBUSTÍVEL", na=False)]
         df_apenas_manut = df_base[~df_base["Placa"].str.startswith("COMBUSTÍVEL", na=False)]
@@ -4228,5 +4178,4 @@ else:
             st.dataframe(df_download, use_container_width=True, hide_index=True, column_config=config_cols)
 
     else:
-        sidebar_saida()
         st.warning("Verifique o link do arquivo da planilha online ou certifique-se de que os dados foram publicados.")
